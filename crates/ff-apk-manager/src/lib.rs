@@ -655,4 +655,19 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn inspects_generated_poc_test_apk_if_present() {
+        let fixture = Path::new("../../tests/fixtures/ff-poc-test.apk");
+        if !fixture.is_file() {
+            return;
+        }
+        let report = inspect_apk(fixture, 28, "x86_64").expect("fixture APK inspection");
+        assert_eq!(report.package_name.as_deref(), Some("com.fflauncher.poctest"));
+        assert_eq!(report.version_name.as_deref(), Some("1.0.0"));
+        assert_eq!(report.version_code, Some(1));
+        assert_eq!(report.min_sdk_version, Some(24));
+        assert!(report.has_v1_signature);
+        assert_eq!(report.compatibility, CompatibilityAssessment::Compatible);
+    }
 }
