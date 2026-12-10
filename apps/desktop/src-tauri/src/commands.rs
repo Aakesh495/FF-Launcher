@@ -47,14 +47,14 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
         PhaseRoadmapItem {
             phase: 1,
             name: "Greenfield Foundation".to_string(),
-            status: "in_progress",
+            status: "completed",
             summary: "Monorepo, Tauri 2 shell, React + TS + Tailwind, Rust core crates, diagnostics.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 2,
             name: "Premium Frontend".to_string(),
-            status: "pending",
-            summary: "Full interactive dashboard, Store, Library, Downloads, Runtime, and Performance UI.".to_string(),
+            status: "completed",
+            summary: "Dark gaming dashboard, FF Store preview, My Games, Downloads, Runtime, Performance, Settings, Account.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 3,

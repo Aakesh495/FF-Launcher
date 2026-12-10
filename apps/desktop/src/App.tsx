@@ -1,14 +1,38 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Menu } from "lucide-react";
 import type { NavSectionId } from "@shared/contracts/ipc";
 import { Sidebar } from "./components/Sidebar";
 import { StatusPill } from "./components/StatusPill";
 import { fetchShellSnapshot, type ShellSnapshot } from "./lib/ipc";
-import { DashboardView } from "./views/DashboardView";
-import { PlaceholderModuleView } from "./views/PlaceholderModuleView";
-import { RuntimeView } from "./views/RuntimeView";
+
+const DashboardView = lazy(() =>
+  import("./views/DashboardView").then((m) => ({ default: m.DashboardView }))
+);
+const StoreView = lazy(() =>
+  import("./views/StoreView").then((m) => ({ default: m.StoreView }))
+);
+const LibraryView = lazy(() =>
+  import("./views/LibraryView").then((m) => ({ default: m.LibraryView }))
+);
+const DownloadsView = lazy(() =>
+  import("./views/DownloadsView").then((m) => ({ default: m.DownloadsView }))
+);
+const RuntimeView = lazy(() =>
+  import("./views/RuntimeView").then((m) => ({ default: m.RuntimeView }))
+);
+const PerformanceView = lazy(() =>
+  import("./views/PerformanceView").then((m) => ({ default: m.PerformanceView }))
+);
+const SettingsView = lazy(() =>
+  import("./views/SettingsView").then((m) => ({ default: m.SettingsView }))
+);
+const AccountView = lazy(() =>
+  import("./views/AccountView").then((m) => ({ default: m.AccountView }))
+);
 
 export function App() {
   const [activeSection, setActiveSection] = useState<NavSectionId>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<ShellSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +54,11 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  const handleSelectSection = (section: NavSectionId) => {
+    setActiveSection(section);
+    setMobileMenuOpen(false);
+  };
 
   const renderContent = () => {
     if (error) {
@@ -53,109 +82,63 @@ export function App() {
         return (
           <DashboardView
             snapshot={snapshot}
-            onOpenRuntime={() => setActiveSection("runtime")}
+            onNavigate={handleSelectSection}
           />
         );
+      case "store":
+        return <StoreView />;
+      case "library":
+        return <LibraryView onNavigate={handleSelectSection} />;
+      case "downloads":
+        return <DownloadsView />;
       case "runtime":
         return <RuntimeView snapshot={snapshot} />;
-      case "store":
-        return (
-          <PlaceholderModuleView
-            title="FF Store"
-            phaseLabel="Phase 6"
-            description="Authorized game discovery and local development catalogue without mandatory registration."
-            plannedCapabilities={[
-              "Search, categories, and featured listings",
-              "Hardware & Android ABI compatibility tags",
-              "Version, size, and publisher metadata",
-              "Decoupled local development catalogue service",
-            ]}
-          />
-        );
-      case "library":
-        return (
-          <PlaceholderModuleView
-            title="My Games"
-            phaseLabel="Phase 8"
-            description="Unified local Android game library distinguishing downloaded APKs from installed packages."
-            plannedCapabilities={[
-              "Installed package discovery and runtime association",
-              "Launch status and recent launch history",
-              "Clean uninstallation and update checks",
-              "Verified Free Fire compatibility gating",
-            ]}
-          />
-        );
-      case "downloads":
-        return (
-          <PlaceholderModuleView
-            title="Downloads & APK Manager"
-            phaseLabel="Phase 7"
-            description="Managed game downloads and user-imported APK inspection with explicit confirmation."
-            plannedCapabilities={[
-              "User APK selection and manifest metadata inspection",
-              "SHA-256 integrity checks and security warnings",
-              "ABI & minimum Android version validation",
-              "Pause, resume, retry, and install diagnostics",
-            ]}
-          />
-        );
       case "performance":
-        return (
-          <PlaceholderModuleView
-            title="Performance Engine"
-            phaseLabel="Phase 9"
-            description="Adaptive Windows & Android resource tuning with honest hardware telemetry."
-            plannedCapabilities={[
-              "Potato, Balanced, and Performance profiles",
-              "CPU, RAM, GPU, and runtime process monitoring",
-              "Hardware tier compatibility classification",
-              "Adaptive 1–2s active / 5–10s background sampling",
-            ]}
-          />
-        );
+        return <PerformanceView snapshot={snapshot} />;
       case "settings":
-        return (
-          <PlaceholderModuleView
-            title="Settings"
-            phaseLabel="Phase 3"
-            description="Persistent local SQLite settings, storage paths, logging controls, and runtime defaults."
-            plannedCapabilities={[
-              "Offline-first SQLite configuration persistence",
-              "Default performance profile & graphics backend",
-              "Download and VM storage directory preferences",
-              "Diagnostic log level & rotation controls",
-            ]}
-          />
-        );
+        return <SettingsView snapshot={snapshot} />;
       case "account":
-        return (
-          <PlaceholderModuleView
-            title="Optional Account"
-            phaseLabel="Phase 10"
-            description="Guest mode remains fully functional forever. Optional account sync will layer on later."
-            plannedCapabilities={[
-              "Optional sign-in without blocking local play",
-              "Windows Credential Manager / DPAPI token storage",
-              "Settings and library metadata sync",
-              "Separate from individual game logins",
-            ]}
-          />
-        );
+        return <AccountView />;
     }
   };
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#090a0f] text-zinc-100">
-      <Sidebar
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        appVersion={snapshot?.bootstrap.appVersion ?? "0.1.0"}
-      />
+      <div className="hidden md:block">
+        <Sidebar
+          activeSection={activeSection}
+          onSelectSection={handleSelectSection}
+          appVersion={snapshot?.bootstrap.appVersion ?? "0.1.0"}
+        />
+      </div>
+
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-40 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative z-50 h-full">
+            <Sidebar
+              activeSection={activeSection}
+              onSelectSection={handleSelectSection}
+              appVersion={snapshot?.bootstrap.appVersion ?? "0.1.0"}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800/80 bg-[#0b0d14]/90 px-6">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800/80 bg-[#0b0d14]/90 px-4 sm:px-6">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 md:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
             <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
               {activeSection}
             </span>
@@ -173,7 +156,17 @@ export function App() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">{renderContent()}</main>
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <Suspense
+            fallback={
+              <div className="flex h-48 items-center justify-center text-xs text-zinc-400">
+                Loading view...
+              </div>
+            }
+          >
+            {renderContent()}
+          </Suspense>
+        </main>
       </div>
     </div>
   );

@@ -1,104 +1,156 @@
-import { Cpu, HardDrive, Layers, Terminal } from "lucide-react";
+import {
+  ArrowUpRight,
+  Cpu,
+  Download,
+  Gamepad2,
+  HardDrive,
+  Layers,
+  Settings,
+  Sparkles,
+  Terminal,
+} from "lucide-react";
+import type { NavSectionId } from "@shared/contracts/ipc";
 import type { ShellSnapshot } from "../lib/ipc";
+import { Card, StatTile } from "../components/Panel";
 import { StatusPill } from "../components/StatusPill";
 
 interface DashboardViewProps {
   snapshot: ShellSnapshot;
-  onOpenRuntime: () => void;
+  onNavigate: (section: NavSectionId) => void;
 }
 
-export function DashboardView({ snapshot, onOpenRuntime }: DashboardViewProps) {
+export function DashboardView({ snapshot, onNavigate }: DashboardViewProps) {
   const { bootstrap, diagnostics, runtime, roadmap, source } = snapshot;
 
   const memorySummary =
     diagnostics.totalMemoryMb !== null && diagnostics.availableMemoryMb !== null
-      ? `${(diagnostics.availableMemoryMb / 1024).toFixed(1)} GB free / ${(diagnostics.totalMemoryMb / 1024).toFixed(1)} GB total`
+      ? `${(diagnostics.availableMemoryMb / 1024).toFixed(1)} GB free / ${(diagnostics.totalMemoryMb / 1024).toFixed(1)} GB`
       : "Unavailable";
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-zinc-800/90 bg-gradient-to-br from-[#121521] via-[#0e1018] to-[#0b0d14] p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
+      <section className="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-[#141827] via-[#0e111b] to-[#0a0c13] p-6">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-violet-600/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
+
+        <div className="relative flex flex-wrap items-start justify-between gap-6">
+          <div className="max-w-2xl space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill label={bootstrap.phase} tone="violet" />
+              <StatusPill label="Phase 2 — Premium UI" tone="cyan" />
               <StatusPill
                 label={
                   source === "tauri_ipc"
                     ? "Live Rust IPC Connected"
-                    : "Browser Preview Fallback"
+                    : "Browser Preview Mode"
                 }
                 tone={source === "tauri_ipc" ? "emerald" : "amber"}
               />
+              <StatusPill label="Guest Mode Active" tone="violet" />
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white">
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
               Welcome to FF Launcher
             </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
-              Independent Windows x64 Android gaming platform. Phase 0 architecture
-              decisions and Phase 1 desktop shell, Rust core crates, and host
-              diagnostics are live.
+            <p className="text-sm leading-relaxed text-zinc-300">
+              Independent Windows 11 x64 Android gaming platform built on Rust,
+              Tauri 2, and our own AOSP runtime architecture. Built for both
+              low-spec PCs and high-performance gaming rigs.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenRuntime}
-            className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-sm font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25"
-          >
-            Inspect FF Runtime
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate("runtime")}
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-sm font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25"
+            >
+              <Cpu className="h-4 w-4" />
+              FF Runtime
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("settings")}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/90 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-800"
+            >
+              <Settings className="h-4 w-4" />
+              Settings
+            </button>
+          </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
-            <Cpu className="h-4 w-4 text-cyan-400" />
-            Host CPU & Arch
-          </div>
-          <div className="mt-2 text-lg font-semibold text-zinc-100">
-            {diagnostics.cpuArch} • {diagnostics.cpuLogicalCores} logical cores
-          </div>
-          <p className="mt-1 truncate text-xs text-zinc-400">
-            {diagnostics.cpuIdentifier ?? "Processor identifier unavailable"}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
-            <HardDrive className="h-4 w-4 text-violet-400" />
-            Host Memory (Live Win32)
-          </div>
-          <div className="mt-2 text-lg font-semibold text-zinc-100">
-            {memorySummary}
-          </div>
-          <p className="mt-1 text-xs text-zinc-400">
-            Profile preset: {bootstrap.performanceProfile}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
-            <Layers className="h-4 w-4 text-cyan-400" />
-            FF Runtime Status
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-lg font-semibold capitalize text-zinc-100">
-            <span>{runtime.lifecycleState}</span>
-            <StatusPill
-              label={runtime.imageInstalled ? "Image Ready" : "No Image (Ph 4)"}
-              tone={runtime.imageInstalled ? "emerald" : "neutral"}
-            />
-          </div>
-          <p className="mt-1 text-xs text-zinc-400">{runtime.backendKind}</p>
-        </div>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          icon={<Cpu className="h-4 w-4 text-cyan-400" />}
+          label="Host CPU & Arch"
+          value={`${diagnostics.cpuArch} • ${diagnostics.cpuLogicalCores} Threads`}
+          hint={diagnostics.cpuIdentifier ?? "Processor identifier unavailable"}
+          accent="cyan"
+        />
+        <StatTile
+          icon={<HardDrive className="h-4 w-4 text-violet-400" />}
+          label="Host RAM (Live Win32)"
+          value={memorySummary}
+          hint={`Active preset: ${bootstrap.performanceProfile}`}
+          accent="violet"
+        />
+        <StatTile
+          icon={<Layers className="h-4 w-4 text-cyan-400" />}
+          label="FF Runtime"
+          value={runtime.lifecycleState}
+          hint={runtime.imageInstalled ? "Image installed" : "AOSP image pending Phase 4"}
+          accent="cyan"
+        />
+        <StatTile
+          icon={<Download className="h-4 w-4 text-emerald-400" />}
+          label="Downloads & Library"
+          value="0 Installed"
+          hint="Package store & APK manager wired in Phases 6–8"
+          accent="emerald"
+        />
       </section>
 
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            Engineering Roadmap Progress
-          </h2>
-          <div className="mt-4 space-y-2.5">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-violet-400" />
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Primary Integration Target
+              </h2>
+            </div>
+            <StatusPill label="Preview Target • Phase 8 Gate" tone="amber" />
+          </div>
+          <div className="mt-4 flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0b0d14] p-4 sm:flex-row sm:items-center">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="h-5 w-5 text-cyan-300" />
+                <span className="text-base font-semibold text-white">
+                  Free Fire
+                </span>
+                <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                  com.dts.freefireth
+                </span>
+              </div>
+              <p className="max-w-xl text-xs leading-relaxed text-zinc-400">
+                First target game for FF Launcher. Actual package compatibility,
+                ARM translation requirements, and publisher distribution rules
+                will be verified on the live runtime in Phase 8.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate("store")}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-medium text-violet-200 transition-colors hover:bg-violet-500/25"
+            >
+              View in FF Store
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Platform Roadmap Progress
+          </h3>
+          <div className="mt-3 space-y-2">
             {roadmap.map((item) => (
               <div
                 key={item.phase}
@@ -125,9 +177,9 @@ export function DashboardView({ snapshot, onOpenRuntime }: DashboardViewProps) {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-5">
+        <Card>
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
             <Terminal className="h-4 w-4 text-violet-400" />
             Host Environment & Paths
@@ -146,15 +198,21 @@ export function DashboardView({ snapshot, onOpenRuntime }: DashboardViewProps) {
               </dd>
             </div>
             <div className="rounded-lg border border-zinc-800/70 bg-[#0b0d14] p-3">
+              <dt className="text-zinc-400">Virtualization Probe</dt>
+              <dd className="mt-1 font-mono text-cyan-300">
+                {diagnostics.virtualizationSupport}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-zinc-800/70 bg-[#0b0d14] p-3">
               <dt className="text-zinc-400">Diagnostic Notes</dt>
-              <dd className="mt-1 space-y-1 text-zinc-300">
+              <dd className="mt-1.5 space-y-1 text-zinc-300">
                 {diagnostics.notes.map((note) => (
                   <div key={note}>• {note}</div>
                 ))}
               </dd>
             </div>
           </dl>
-        </div>
+        </Card>
       </section>
     </div>
   );

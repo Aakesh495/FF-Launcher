@@ -1,4 +1,9 @@
+import { Activity, Cpu, Monitor, Shield } from "lucide-react";
+import { useState } from "react";
+import type { PerformanceProfile } from "@shared/contracts/ipc";
 import type { ShellSnapshot } from "../lib/ipc";
+import { Card, SectionHeader } from "../components/Panel";
+import { ProfileSelector } from "../components/ProfileSelector";
 import { StatusPill } from "../components/StatusPill";
 
 interface RuntimeViewProps {
@@ -6,26 +11,27 @@ interface RuntimeViewProps {
 }
 
 export function RuntimeView({ snapshot }: RuntimeViewProps) {
-  const { runtime, diagnostics } = snapshot;
+  const { runtime, diagnostics, bootstrap } = snapshot;
+  const [previewProfile, setPreviewProfile] = useState<PerformanceProfile>(
+    bootstrap.performanceProfile
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-white">FF Runtime</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Backend-agnostic runtime interface (`ff-runtime-api`). VM execution
-            and AOSP image booting are scheduled for Phase 4.
-          </p>
-        </div>
-        <StatusPill label={`State: ${runtime.lifecycleState}`} tone="amber" />
-      </div>
+      <SectionHeader
+        title="FF Runtime"
+        subtitle="Backend-agnostic Android runtime engine (`ff-runtime-api`). QEMU + WHPX VM lifecycle and AOSP image booting begin in Phase 4."
+        actions={
+          <StatusPill label={`State: ${runtime.lifecycleState}`} tone="amber" />
+        }
+      />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+            <Cpu className="h-4 w-4 text-cyan-400" />
             Runtime Descriptor
-          </h2>
+          </div>
           <dl className="mt-4 space-y-2.5 text-xs">
             <div className="flex justify-between border-b border-zinc-800/60 pb-2">
               <dt className="text-zinc-400">Runtime ID</dt>
@@ -40,41 +46,43 @@ export function RuntimeView({ snapshot }: RuntimeViewProps) {
               <dd className="text-zinc-200">{runtime.targetAndroidVersion}</dd>
             </div>
             <div className="flex justify-between border-b border-zinc-800/60 pb-2">
-              <dt className="text-zinc-400">ABI</dt>
+              <dt className="text-zinc-400">Target ABI</dt>
               <dd className="font-mono text-zinc-200">{runtime.targetAbi}</dd>
             </div>
             <div className="flex justify-between border-b border-zinc-800/60 pb-2">
-              <dt className="text-zinc-400">Virtualization Target</dt>
+              <dt className="text-zinc-400">Virtualization Backend</dt>
               <dd className="text-zinc-200">{runtime.backendKind}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-zinc-400">Graphics Target</dt>
+              <dt className="text-zinc-400">Graphics Backend</dt>
               <dd className="font-mono text-zinc-200">{runtime.graphicsBackend}</dd>
             </div>
           </dl>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-[#10131d] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            Virtualization Readiness
-          </h2>
+        <Card>
+          <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+            <Shield className="h-4 w-4 text-violet-400" />
+            Virtualization & Lifecycle Controls
+          </div>
           <p className="mt-3 text-xs leading-relaxed text-zinc-300">
             {runtime.summary}
           </p>
           <div className="mt-4 rounded-lg border border-zinc-800/80 bg-[#0b0d14] p-3 text-xs text-zinc-400">
-            <div>
-              WHPX status:{" "}
-              <span className="font-mono text-zinc-200">
+            <div className="flex items-center justify-between">
+              <span>WHPX Probe Status</span>
+              <span className="font-mono text-cyan-300">
                 {diagnostics.virtualizationSupport}
               </span>
             </div>
             <div className="mt-2 space-y-1">
-              {diagnostics.notes.map((n) => (
-                <div key={n}>• {n}</div>
+              {diagnostics.notes.map((note) => (
+                <div key={note}>• {note}</div>
               ))}
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
+
+          <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
               disabled
@@ -89,9 +97,33 @@ export function RuntimeView({ snapshot }: RuntimeViewProps) {
             >
               Shutdown (Phase 4)
             </button>
+            <button
+              type="button"
+              disabled
+              className="cursor-not-allowed rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-500"
+            >
+              Snapshot / Recover (Phase 5)
+            </button>
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+            <Monitor className="h-4 w-4 text-cyan-400" />
+            Virtual Device Resource Presets (Preview)
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+            <Activity className="h-3.5 w-3.5" />
+            <span>SQLite persistence activates in Phase 3</span>
           </div>
         </div>
-      </div>
+        <ProfileSelector
+          selected={previewProfile}
+          onChange={setPreviewProfile}
+        />
+      </Card>
     </div>
   );
 }
