@@ -4,18 +4,20 @@ use std::sync::Arc;
 
 use ff_core::{logging, AppPaths};
 use ff_database::Database;
-use ff_runtime_api::{FoundationRuntimeStub, RuntimeBackend};
+use ff_vm_manager::QemuWhpxSupervisor;
 use tracing::{error, info, warn};
 
 pub struct AppState {
     pub paths: AppPaths,
     pub db: Database,
-    pub runtime: Arc<dyn RuntimeBackend>,
+    pub runtime: Arc<QemuWhpxSupervisor>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    logging::init_logging("ff_core=info,ff_database=info,ff_diagnostics=info,ff_launcher_desktop_lib=info");
+    logging::init_logging(
+        "ff_core=info,ff_database=info,ff_diagnostics=info,ff_vm_manager=info,ff_launcher_desktop_lib=info",
+    );
 
     let paths = match AppPaths::resolve_and_create() {
         Ok(paths) => paths,
@@ -37,7 +39,7 @@ pub fn run() {
     if let Err(err) = db.record_diagnostic_event(
         "lifecycle",
         "info",
-        "FF Launcher desktop shell initialized with SQLite local core",
+        "FF Launcher initialized with SQLite, WHPX runtime supervisor, Store, APK Manager, and Performance Engine",
         None,
     ) {
         warn!("failed to record startup diagnostic event: {err}");
@@ -49,10 +51,14 @@ pub fn run() {
         "starting FF Launcher desktop shell"
     );
 
+    let poc_iso = paths.runtimes_dir.join("poc").join("android-x86_64-9.0-r2.iso");
+    let poc_kernel = paths.runtimes_dir.join("poc").join("kernel");
+    let has_image = poc_iso.is_file() || poc_kernel.is_file();
+
     let state = AppState {
         paths,
         db,
-        runtime: Arc::new(FoundationRuntimeStub),
+        runtime: Arc::new(QemuWhpxSupervisor::new(has_image)),
     };
 
     tauri::Builder::default()
@@ -67,6 +73,13 @@ pub fn run() {
             commands::get_app_settings,
             commands::update_app_settings,
             commands::list_diagnostic_events,
+            commands::get_store_catalogue,
+            commands::inspect_apk_file,
+            commands::get_hardware_assessment,
+            commands::get_optional_account_status,
+            commands::validate_android_package_id,
+            commands::get_download_queue_status,
+            commands::shutdown_runtime,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FF Launcher Tauri application");

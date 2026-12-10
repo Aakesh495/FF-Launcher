@@ -1,13 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   IPC_COMMANDS,
+  type ApkInspectionReportDto,
   type AppBootstrapDto,
   type AppSettingsDto,
   type DiagnosticEventDto,
+  type HardwareAssessmentDto,
   type HostDiagnosticsDto,
   type LocalProfileDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
+  type StoreCatalogueResponseDto,
   type UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
 
@@ -55,6 +58,9 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
         totalMemoryMb: null,
         availableMemoryMb: null,
         virtualizationSupport: "unknown_requires_probe",
+        qemuSystem: { found: false, path: null, version: null },
+        qemuImg: { found: false, path: null, version: null },
+        adb: { found: false, path: null, version: null },
         notes: [
           "Open via Tauri desktop app to query real Windows host diagnostics and SQLite persistence.",
         ],
@@ -164,4 +170,37 @@ export async function saveGuestDisplayName(
   return invoke<LocalProfileDto>(IPC_COMMANDS.UPDATE_GUEST_DISPLAY_NAME, {
     displayName,
   });
+}
+
+export async function fetchStoreCatalogue(
+  query?: string,
+  category?: string
+): Promise<StoreCatalogueResponseDto | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<StoreCatalogueResponseDto>(IPC_COMMANDS.GET_STORE_CATALOGUE, {
+    query: query ?? null,
+    category: category ?? null,
+  });
+}
+
+export async function inspectLocalApk(
+  apkPath: string
+): Promise<ApkInspectionReportDto> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Local APK inspection requires the native Tauri desktop runtime."
+    );
+  }
+  return invoke<ApkInspectionReportDto>(IPC_COMMANDS.INSPECT_APK_FILE, {
+    apkPath,
+  });
+}
+
+export async function fetchHardwareAssessment(): Promise<HardwareAssessmentDto | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<HardwareAssessmentDto>(IPC_COMMANDS.GET_HARDWARE_ASSESSMENT);
 }

@@ -35,6 +35,12 @@ export interface AppBootstrapDto {
   runtimeState: RuntimeLifecycleState;
 }
 
+export interface ToolAvailabilityDto {
+  found: boolean;
+  path: string | null;
+  version: string | null;
+}
+
 export interface HostDiagnosticsDto {
   osName: string;
   osBuild: string;
@@ -44,6 +50,9 @@ export interface HostDiagnosticsDto {
   totalMemoryMb: number | null;
   availableMemoryMb: number | null;
   virtualizationSupport: "unknown_requires_probe" | "supported" | "unsupported";
+  qemuSystem: ToolAvailabilityDto;
+  qemuImg: ToolAvailabilityDto;
+  adb: ToolAvailabilityDto;
   notes: string[];
 }
 
@@ -98,6 +107,79 @@ export interface DiagnosticEventDto {
   createdAt: string;
 }
 
+export interface StoreEntryDto {
+  id: string;
+  packageName: string;
+  title: string;
+  publisher: string;
+  category: string;
+  distributionSource: string;
+  version: string;
+  sizeBytes: number | null;
+  minAndroidApi: number;
+  supportedAbis: string[];
+  featured: boolean;
+  popular: boolean;
+  recentlyAdded: boolean;
+  downloadUrl: string | null;
+  sha256: string | null;
+  compatibilityNote: string;
+  description: string;
+}
+
+export interface StoreCatalogueResponseDto {
+  catalogueVersion: string;
+  policyNote: string;
+  entries: StoreEntryDto[];
+}
+
+export interface ApkInspectionReportDto {
+  filePath: string;
+  fileSizeBytes: number;
+  format: "standard_apk" | "split_apks_bundle" | "xapk_bundle";
+  sha256: string;
+  packageName: string | null;
+  versionName: string | null;
+  versionCode: number | null;
+  minSdkVersion: number | null;
+  permissions: string[];
+  supportedAbis: string[];
+  hasV1Signature: boolean;
+  hasV2OrV3SigBlock: boolean;
+  compatibility:
+    | "compatible"
+    | "compatible_with_limitations"
+    | "incompatible_architecture"
+    | "unsupported_android_version"
+    | "invalid_package";
+  securityWarnings: string[];
+  requiresUserConfirmation: boolean;
+}
+
+export interface VmResourceSpecDto {
+  vcpuCount: number;
+  memoryMb: number;
+  width: number;
+  height: number;
+  dpi: number;
+  fpsCap: number;
+  storageQuotaMb: number;
+  graphicsBackend: GraphicsBackend;
+}
+
+export interface HardwareAssessmentDto {
+  tier:
+    | "compatible"
+    | "compatible_with_limitations"
+    | "not_recommended"
+    | "unsupported";
+  recommendedProfile: PerformanceProfile;
+  clampedVmSpec: VmResourceSpecDto;
+  gpuAdapters: string[];
+  freeStorageMb: number | null;
+  reasons: string[];
+}
+
 export const IPC_COMMANDS = {
   GET_APP_BOOTSTRAP: "get_app_bootstrap",
   GET_HOST_DIAGNOSTICS: "get_host_diagnostics",
@@ -108,4 +190,7 @@ export const IPC_COMMANDS = {
   GET_APP_SETTINGS: "get_app_settings",
   UPDATE_APP_SETTINGS: "update_app_settings",
   LIST_DIAGNOSTIC_EVENTS: "list_diagnostic_events",
+  GET_STORE_CATALOGUE: "get_store_catalogue",
+  INSPECT_APK_FILE: "inspect_apk_file",
+  GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
 } as const;

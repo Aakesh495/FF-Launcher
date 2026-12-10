@@ -1,0 +1,63 @@
+{
+  "catalogueVersion": "2026.12.10-dev",
+  "policyNote": "Local development catalogue for Phase 6. Contains only authorized, open-source, or explicit test entries.",
+  "entries": [
+    {
+      "id": "com.dts.freefireth",
+      "packageName": "com.dts.freefireth",
+      "title": "Free Fire",
+      "publisher": "Garena International (Authorized Integration Target)",
+      "category": "Battle Royale",
+      "distributionSource": "authorized_publisher_pending",
+      "version": "Target Integration",
+      "sizeBytes": null,
+      "minAndroidApi": 23,
+      "supportedAbis": ["arm64-v8a", "armeabi-v7a"],
+      "featured": true,
+      "popular": true,
+      "recentlyAdded": false,
+      "downloadUrl": null,
+      "sha256": null,
+      "compatibilityNote": "Phase 8 target: requires authorized publisher package source, ARM translation evaluation, and real-runtime verification.",
+      "description": "Primary commercial battle-royale compatibility target for FF Launcher."
+    },
+    {
+      "id": "org.fdroid.fdroid",
+      "packageName": "org.fdroid.fdroid",
+      "title": "F-Droid Open Source Client",
+      "publisher": "F-Droid Contributors",
+      "category": "Open Source",
+      "distributionSource": "open_source_gpl",
+      "version": "1.20.0",
+      "sizeBytes": 12000000,
+      "minAndroidApi": 24,
+      "supportedAbis": ["x86_64", "arm64-v8a", "armeabi-v7a", "x86"],
+      "featured": false,
+      "popular": true,
+      "recentlyAdded": true,
+      "downloadUrl": null,
+      "sha256": null,
+      "compatibilityNote": "Architecture-independent Java/Kotlin APK suitable for Phase 4/6 open-source runtime validation.",
+      "description": "Free and open-source Android app catalogue client (GPLv3+)."
+    },
+    {
+      "id": "org.godotengine.sample",
+      "packageName": "org.godotengine.sample",
+      "title": "Godot x86_64 Graphics Test",
+      "publisher": "FF Launcher Open-Source QA",
+      "category": "Open Source",
+      "distributionSource": "open_source_mit",
+      "version": "0.1.0-poc",
+      "sizeBytes": 42000000,
+      "minAndroidApi": 28,
+      "supportedAbis": ["x86_64", "arm64-v8a"],
+      "featured": false,
+      "popular": false,
+      "recentlyAdded": true,
+      "downloadUrl": null,
+      "sha256": null,
+      "compatibilityNote": "Native x86_64 OpenGL ES / Vulkan test workload for Phase 4 graphics verification.",
+      "description": "Minimal MIT-licensed 3D scene for testing virtio-gpu / ANGLE rendering on Windows."
+    }
+  ]
+}

@@ -13,10 +13,17 @@ crate-type = ["rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+ff-accounts = { path = "../../../crates/ff-accounts" }
+ff-android-manager = { path = "../../../crates/ff-android-manager" }
+ff-apk-manager = { path = "../../../crates/ff-apk-manager" }
 ff-core = { path = "../../../crates/ff-core" }
 ff-database = { path = "../../../crates/ff-database" }
 ff-diagnostics = { path = "../../../crates/ff-diagnostics" }
+ff-downloads = { path = "../../../crates/ff-downloads" }
+ff-performance = { path = "../../../crates/ff-performance" }
 ff-runtime-api = { path = "../../../crates/ff-runtime-api" }
+ff-store = { path = "../../../crates/ff-store" }
+ff-vm-manager = { path = "../../../crates/ff-vm-manager" }
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true

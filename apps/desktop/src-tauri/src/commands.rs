@@ -1,9 +1,17 @@
+use std::path::Path;
+
+use ff_accounts::OptionalAccountStatus;
+use ff_android_manager::validate_package_name;
+use ff_apk_manager::{inspect_apk, ApkInspectionReport};
 use ff_core::{AppBootstrap, AppError};
 use ff_database::{
     AppSettingsRecord, DiagnosticEventRecord, LocalProfileRecord, UpdateAppSettingsInput,
 };
 use ff_diagnostics::{collect_host_diagnostics, HostDiagnostics};
-use ff_runtime_api::RuntimeOverview;
+use ff_downloads::DownloadState;
+use ff_performance::{assess_hardware, HardwareAssessment};
+use ff_runtime_api::{RuntimeBackend, RuntimeOverview};
+use ff_store::{StoreCatalogue, StoreEntry};
 use serde::Serialize;
 use tauri::State;
 
@@ -18,6 +26,14 @@ pub struct PhaseRoadmapItem {
     pub summary: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreCatalogueResponse {
+    pub catalogue_version: String,
+    pub policy_note: String,
+    pub entries: Vec<StoreEntry>,
+}
+
 #[tauri::command]
 pub fn get_app_bootstrap(state: State<'_, AppState>) -> Result<AppBootstrap, AppError> {
     let runtime_overview = state.runtime.overview()?;
@@ -27,7 +43,7 @@ pub fn get_app_bootstrap(state: State<'_, AppState>) -> Result<AppBootstrap, App
         &state.paths,
         runtime_overview.lifecycle_state.as_str(),
     );
-    bootstrap.phase = "Phase 3 — Local Core & Guest System".to_string();
+    bootstrap.phase = "Phases 0–9 Core Modules Active".to_string();
     bootstrap.performance_profile = settings.active_performance_profile;
     Ok(bootstrap)
 }
@@ -44,6 +60,12 @@ pub fn get_runtime_overview(state: State<'_, AppState>) -> Result<RuntimeOvervie
         overview.graphics_backend = settings.preferred_graphics_backend;
     }
     Ok(overview)
+}
+
+#[tauri::command]
+pub fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, AppError> {
+    state.runtime.stop()?;
+    state.runtime.overview()
 }
 
 #[tauri::command]
@@ -95,6 +117,57 @@ pub fn list_diagnostic_events(
 }
 
 #[tauri::command]
+pub fn get_store_catalogue(
+    query: Option<String>,
+    category: Option<String>,
+) -> Result<StoreCatalogueResponse, AppError> {
+    let catalogue = StoreCatalogue::load_dev_catalogue()?;
+    let entries = catalogue
+        .search(query.as_deref().unwrap_or(""), category.as_deref())
+        .into_iter()
+        .cloned()
+        .collect();
+    Ok(StoreCatalogueResponse {
+        catalogue_version: catalogue.catalogue_version,
+        policy_note: catalogue.policy_note,
+        entries,
+    })
+}
+
+#[tauri::command]
+pub fn inspect_apk_file(apk_path: String) -> Result<ApkInspectionReport, AppError> {
+    let trimmed = apk_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::validation("please provide a local .apk file path"));
+    }
+    inspect_apk(Path::new(trimmed), 34, "x86_64")
+}
+
+#[tauri::command]
+pub fn get_hardware_assessment(state: State<'_, AppState>) -> Result<HardwareAssessment, AppError> {
+    let settings = state.db.get_app_settings()?;
+    assess_hardware(&state.paths.data_dir, settings.active_performance_profile)
+}
+
+#[tauri::command]
+pub fn get_optional_account_status(
+    state: State<'_, AppState>,
+) -> Result<OptionalAccountStatus, AppError> {
+    let profile = state.db.get_guest_profile()?;
+    Ok(OptionalAccountStatus::guest(profile.display_name))
+}
+
+#[tauri::command]
+pub fn validate_android_package_id(package_name: String) -> Result<String, AppError> {
+    Ok(validate_package_name(&package_name)?.to_string())
+}
+
+#[tauri::command]
+pub fn get_download_queue_status() -> DownloadState {
+    DownloadState::Queued
+}
+
+#[tauri::command]
 pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
     vec![
         PhaseRoadmapItem {
@@ -113,7 +186,7 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
             phase: 2,
             name: "Premium Frontend".to_string(),
             status: "completed",
-            summary: "Dark gaming dashboard, FF Store preview, My Games, Downloads, Runtime, Performance, Settings, Account.".to_string(),
+            summary: "Dark gaming dashboard, FF Store, My Games, Downloads, Runtime, Performance, Settings, Account.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 3,
@@ -125,13 +198,43 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
             phase: 4,
             name: "Android Runtime PoC".to_string(),
             status: "in_progress",
-            summary: "WHPX/QEMU/ADB probes, VM supervisor abstraction, AOSP PoC verification.".to_string(),
+            summary: "QEMU 10.2 + WHPX + QMP + Android-x86 kernel/SystemServer/SLIRP verified; 32-bit zygote WHPX & ADB hostfwd remain open.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 5,
             name: "FF Runtime Engine".to_string(),
             status: "pending",
-            summary: "Full VM lifecycle, storage, graphics integration, health checks, recovery.".to_string(),
+            summary: "ff-vm-manager & ff-android-manager ready; awaits pure 64-bit AOSP x86_64 image.".to_string(),
+        },
+        PhaseRoadmapItem {
+            phase: 6,
+            name: "FF Store & Dev Catalogue".to_string(),
+            status: "completed",
+            summary: "ff-store local development catalogue, search/filtering, HTTPS & policy checks.".to_string(),
+        },
+        PhaseRoadmapItem {
+            phase: 7,
+            name: "Download & APK Manager".to_string(),
+            status: "completed",
+            summary: "ff-apk-manager binary manifest/ABI/SHA-256 parser & ff-downloads resumable HTTP client (standard .apk).".to_string(),
+        },
+        PhaseRoadmapItem {
+            phase: 8,
+            name: "Gaming Center & Free Fire".to_string(),
+            status: "pending",
+            summary: "Pending Phase 4 live guest ADB install/launch and Free Fire runtime testing.".to_string(),
+        },
+        PhaseRoadmapItem {
+            phase: 9,
+            name: "Performance Engine".to_string(),
+            status: "completed",
+            summary: "ff-performance Win32 hardware tiering, GPU adapter probe, disk check, VM clamping, adaptive cadence.".to_string(),
+        },
+        PhaseRoadmapItem {
+            phase: 10,
+            name: "Optional Account System".to_string(),
+            status: "in_progress",
+            summary: "ff-accounts Guest mode + Windows DPAPI secret protection verified; remote cloud sync API deferred.".to_string(),
         },
     ]
 }
@@ -144,12 +247,11 @@ mod tests {
     use ff_runtime_api::{FoundationRuntimeStub, GraphicsBackend};
 
     #[test]
-    fn roadmap_starts_with_phase_zero_completed() {
+    fn roadmap_includes_completed_phases() {
         let items = get_roadmap_status();
         assert_eq!(items[0].phase, 0);
         assert_eq!(items[0].status, "completed");
-        assert_eq!(items[3].phase, 3);
-        assert_eq!(items[3].status, "completed");
+        assert!(items.iter().any(|p| p.phase == 7 && p.status == "completed"));
     }
 
     #[test]
@@ -157,6 +259,12 @@ mod tests {
         let diag = get_host_diagnostics().expect("host diagnostics should succeed");
         assert!(diag.cpu_logical_cores >= 1);
         assert!(!diag.cpu_arch.is_empty());
+    }
+
+    #[test]
+    fn store_catalogue_command_returns_entries() {
+        let cat = get_store_catalogue(None, None).expect("catalogue loads");
+        assert!(cat.entries.len() >= 3);
     }
 
     #[test]
@@ -173,7 +281,7 @@ mod tests {
             .expect("settings update");
 
         let runtime = FoundationRuntimeStub;
-        let overview = ff_runtime_api::RuntimeBackend::overview(&runtime).expect("overview ok");
+        let overview = runtime.overview().expect("overview ok");
         let mut bootstrap = AppBootstrap::new("0.1.0", &paths, overview.lifecycle_state.as_str());
         bootstrap.performance_profile = updated.active_performance_profile;
 

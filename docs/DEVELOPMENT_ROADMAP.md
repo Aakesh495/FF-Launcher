@@ -3,15 +3,15 @@
 | Phase | Name | Status | Scope Summary |
 |---|---|---|---|
 | 0 | Technical Research & Feasibility | Completed | AOSP, QEMU, WHPX, x86-64/ARM, graphics, licensing, hardware ADR |
-| 1 | Greenfield Foundation | In Progress | Monorepo, Tauri 2 + React + TS + Tailwind, Rust core crates, shell UI, tests |
-| 2 | Premium Frontend | Pending | Full interactive UI pages with clearly labeled Phase-1/2 mock views |
-| 3 | Local Core & Guest System | Pending | SQLite (`ff-database`), migrations, guest profiles, persistent settings |
-| 4 | Android Runtime PoC | Pending | Boot minimal AOSP image, display, input, network, test APK install |
-| 5 | FF Runtime Engine | Pending | `ff-vm-manager`, `ff-android-manager`, lifecycle, graphics, diagnostics |
-| 6 | FF Store | Pending | `ff-store`, local dev catalogue, authorized distribution architecture |
-| 7 | Download & APK Manager | Pending | `ff-downloads`, `ff-apk-manager`, validation, SHA-256, confirmation |
-| 8 | Gaming Center | Pending | `My Games` library, launch flow, Free Fire real-runtime compatibility check |
-| 9 | Performance Engine | Pending | `ff-performance`, hardware tiering, adaptive monitoring, 3 profiles |
-| 10 | Optional Account System | Pending | Optional auth, Windows Credential storage, cloud sync |
-| 11 | QA & Compatibility | Pending | End-to-end, security, recovery, low-spec PC test matrix |
+| 1 | Greenfield Foundation | Completed | Monorepo, Tauri 2 + React + TS + Tailwind, Rust core crates, native build |
+| 2 | Premium Frontend | Completed | Dark gaming UI across all 8 sections, lazy-loaded views |
+| 3 | Local Core & Guest System | Completed | SQLite (`ff-database`), migrations, guest profile, persisted settings |
+| 4 | Android Runtime PoC | In Progress | QEMU+WHPX+QMP+Android kernel/SystemServer/SLIRP verified; pure-64-bit AOSP & ADB hostfwd open |
+| 5 | FF Runtime Engine | Pending | Full VM lifecycle, AOSP image provisioning, graphics, recovery |
+| 6 | FF Store | Core Implemented | `ff-store` local dev catalogue, search/categories, HTTPS & policy checks |
+| 7 | Download & APK Manager | Core Implemented | `ff-apk-manager` (standard `.apk`) & `ff-downloads` resumable HTTPS; split APKs later |
+| 8 | Gaming Center | Pending | `My Games` launch flow & Free Fire real-runtime compatibility gate |
+| 9 | Performance Engine | Core Implemented | `ff-performance` Win32 hardware tiering, GPU adapter probe, clamping, adaptive cadence |
+| 10 | Optional Account System | In Progress | `ff-accounts` Guest mode + Windows DPAPI token protection; cloud sync API pending |
+| 11 | QA & Compatibility | Pending | End-to-end runtime, security, recovery, low-spec PC test matrix |
 | 12 | Production Release | Pending | Signed Windows installer, updater, runtime distribution |

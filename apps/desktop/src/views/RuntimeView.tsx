@@ -75,7 +75,27 @@ export function RuntimeView({ snapshot }: RuntimeViewProps) {
                 {diagnostics.virtualizationSupport}
               </span>
             </div>
-            <div className="mt-2 space-y-1">
+            <div className="mt-2 grid grid-cols-1 gap-1.5 border-t border-zinc-800/70 pt-2 sm:grid-cols-3">
+              <div>
+                <span className="text-zinc-500">QEMU: </span>
+                <span className="font-mono text-zinc-200">
+                  {diagnostics.qemuSystem.found ? "Ready" : "Missing"}
+                </span>
+              </div>
+              <div>
+                <span className="text-zinc-500">qemu-img: </span>
+                <span className="font-mono text-zinc-200">
+                  {diagnostics.qemuImg.found ? "Ready" : "Missing"}
+                </span>
+              </div>
+              <div>
+                <span className="text-zinc-500">ADB: </span>
+                <span className="font-mono text-zinc-200">
+                  {diagnostics.adb.found ? "Ready" : "Missing"}
+                </span>
+              </div>
+            </div>
+            <div className="mt-2 space-y-1 border-t border-zinc-800/70 pt-2">
               {diagnostics.notes.map((note) => (
                 <div key={note}>• {note}</div>
               ))}

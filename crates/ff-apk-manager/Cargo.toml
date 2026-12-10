@@ -1,0 +1,12 @@
+[package]
+name = "ff-apk-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+flate2.workspace = true
+serde.workspace = true
+sha2.workspace = true
