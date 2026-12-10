@@ -7,7 +7,7 @@ authors.workspace = true
 
 [lib]
 name = "ff_launcher_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build.workspace = true

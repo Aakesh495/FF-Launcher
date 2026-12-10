@@ -80,6 +80,8 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ff_core::AppPaths;
+    use ff_runtime_api::FoundationRuntimeStub;
 
     #[test]
     fn roadmap_starts_with_phase_zero_completed() {
@@ -87,5 +89,22 @@ mod tests {
         assert_eq!(items[0].phase, 0);
         assert_eq!(items[0].status, "completed");
         assert_eq!(items[1].phase, 1);
+    }
+
+    #[test]
+    fn host_diagnostics_command_returns_valid_cpu_info() {
+        let diag = get_host_diagnostics().expect("host diagnostics should succeed");
+        assert!(diag.cpu_logical_cores >= 1);
+        assert!(!diag.cpu_arch.is_empty());
+    }
+
+    #[test]
+    fn bootstrap_and_runtime_overview_return_guest_and_uninitialized_defaults() {
+        let paths = AppPaths::resolve_and_create().expect("app paths should resolve");
+        let runtime = FoundationRuntimeStub;
+        let overview = ff_runtime_api::RuntimeBackend::overview(&runtime).expect("overview ok");
+        let bootstrap = AppBootstrap::new("0.1.0", &paths, overview.lifecycle_state.as_str());
+        assert_eq!(bootstrap.runtime_state, "uninitialized");
+        assert_eq!(overview.target_abi, "x86_64");
     }
 }
