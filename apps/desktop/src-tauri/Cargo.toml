@@ -1,0 +1,23 @@
+[package]
+name = "ff-launcher-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ff_launcher_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ff-core = { path = "../../../crates/ff-core" }
+ff-diagnostics = { path = "../../../crates/ff-diagnostics" }
+ff-runtime-api = { path = "../../../crates/ff-runtime-api" }
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tokio.workspace = true
+tracing.workspace = true

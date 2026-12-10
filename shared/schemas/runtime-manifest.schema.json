@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ff-launcher.local/schemas/runtime-manifest.schema.json",
+  "title": "FF Runtime Manifest",
+  "type": "object",
+  "required": [
+    "runtimeId",
+    "version",
+    "androidApiLevel",
+    "abi",
+    "backendKind",
+    "imageSha256"
+  ],
+  "properties": {
+    "runtimeId": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "androidApiLevel": { "type": "integer", "minimum": 29 },
+    "abi": { "type": "string", "enum": ["x86_64"] },
+    "backendKind": { "type": "string", "enum": ["qemu-whpx"] },
+    "imageSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "additionalProperties": false
+}

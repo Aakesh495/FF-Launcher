@@ -1,0 +1,15 @@
+{
+  "name": "ff-launcher-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "bun --cwd apps/desktop dev",
+    "build": "bun --cwd apps/desktop build",
+    "typecheck": "bun --cwd apps/desktop typecheck",
+    "tauri:dev": "bun --cwd apps/desktop tauri dev",
+    "tauri:build": "bun --cwd apps/desktop tauri build"
+  }
+}
