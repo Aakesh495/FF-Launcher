@@ -6,7 +6,7 @@
 | 1 | Greenfield Foundation | Completed | Monorepo, Tauri 2 + React + TS + Tailwind, Rust core crates, native build |
 | 2 | Premium Frontend | Completed | Dark gaming UI across all 8 sections, lazy-loaded views |
 | 3 | Local Core & Guest System | Completed | SQLite (`ff-database`), migrations, guest profile, persisted settings |
-| 4 | Android Runtime PoC | In Progress | QEMU+WHPX+QMP+Android kernel/SystemServer/SLIRP verified; pure-64-bit AOSP & ADB hostfwd open |
+| 4 | Android Runtime PoC | In Progress | QEMU+WHPX/TCG, QMP, ADB SLIRP `device` + restart persistence, TCG `sys.boot_completed=1`, PoC APK inspection/stream, and VM recovery verified; pure-64-bit AOSP Linux build & live `pm commit` open |
 | 5 | FF Runtime Engine | Pending | Full VM lifecycle, AOSP image provisioning, graphics, recovery |
 | 6 | FF Store | Core Implemented | `ff-store` local dev catalogue, search/categories, HTTPS & policy checks |
 | 7 | Download & APK Manager | Core Implemented | `ff-apk-manager` (standard `.apk`) & `ff-downloads` resumable HTTPS; split APKs later |
