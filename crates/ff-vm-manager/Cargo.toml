@@ -1,0 +1,14 @@
+[package]
+name = "ff-vm-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+ff-diagnostics = { path = "../ff-diagnostics" }
+ff-runtime-api = { path = "../ff-runtime-api" }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

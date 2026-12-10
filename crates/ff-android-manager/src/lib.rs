@@ -1,0 +1,200 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use ff_core::{AppError, CoreResult};
+use ff_diagnostics::find_tool_path;
+use serde::{Deserialize, Serialize};
+use tracing::info;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdbDeviceStatus {
+    pub serial: String,
+    pub state: String,
+}
+
+pub fn resolve_adb_path() -> CoreResult<PathBuf> {
+    find_tool_path("adb.exe", &[r"D:\Aakesh\Tools\platform-tools\adb.exe"])
+        .ok_or_else(|| AppError::runtime("adb.exe was not found on host"))
+}
+
+/// Validates an Android application package name (e.g. `com.dts.freefireth`).
+pub fn validate_package_name(package_name: &str) -> CoreResult<&str> {
+    if package_name.len() < 3 || package_name.len() > 150 || !package_name.contains('.') {
+        return Err(AppError::validation(
+            "invalid Android package identifier format",
+        ));
+    }
+    for segment in package_name.split('.') {
+        if segment.is_empty() {
+            return Err(AppError::validation("package identifier has empty segment"));
+        }
+        let mut chars = segment.chars();
+        let Some(first) = chars.next() else {
+            return Err(AppError::validation("empty package segment"));
+        };
+        if !first.is_ascii_alphabetic() {
+            return Err(AppError::validation(
+                "package segment must begin with an ASCII letter",
+            ));
+        }
+        if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(AppError::validation(
+                "package segment contains disallowed characters",
+            ));
+        }
+    }
+    Ok(package_name)
+}
+
+pub struct AdbBridge {
+    adb_path: PathBuf,
+    serial: String,
+}
+
+impl AdbBridge {
+    pub fn discover(host_port: u16) -> CoreResult<Self> {
+        if host_port == 0 {
+            return Err(AppError::validation("ADB port must be non-zero"));
+        }
+        Ok(Self {
+            adb_path: resolve_adb_path()?,
+            serial: format!("127.0.0.1:{host_port}"),
+        })
+    }
+
+    pub fn version(&self) -> CoreResult<String> {
+        let output = Command::new(&self.adb_path)
+            .arg("version")
+            .output()
+            .map_err(|err| AppError::runtime(format!("failed to invoke adb: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime("adb version returned error"));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    pub fn connect(&self) -> CoreResult<()> {
+        let output = Command::new(&self.adb_path)
+            .args(["connect", &self.serial])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb connect failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb connect error: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn list_packages(&self) -> CoreResult<Vec<String>> {
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "pm", "list", "packages"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb pm list packages failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb list packages error: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+
+        let packages = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("package:"))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        Ok(packages)
+    }
+
+    /// Installs an APK only when `user_confirmed == true`.
+    pub fn install_apk(&self, apk_path: &Path, user_confirmed: bool) -> CoreResult<()> {
+        if !user_confirmed {
+            return Err(AppError::validation(
+                "APK installation requires explicit user confirmation",
+            ));
+        }
+        if !apk_path.is_file() {
+            return Err(AppError::filesystem(format!(
+                "APK file does not exist: {}",
+                apk_path.display()
+            )));
+        }
+
+        info!(serial = %self.serial, apk = %apk_path.display(), "installing user-confirmed APK");
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "install", "-r"])
+            .arg(apk_path)
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb install failed: {err}")))?;
+
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb install error: {}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn launch_package(&self, package_name: &str) -> CoreResult<()> {
+        let pkg = validate_package_name(package_name)?;
+        let output = Command::new(&self.adb_path)
+            .args([
+                "-s",
+                &self.serial,
+                "shell",
+                "monkey",
+                "-p",
+                pkg,
+                "-c",
+                "android.intent.category.LAUNCHER",
+                "1",
+            ])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb launch failed: {err}")))?;
+
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb launch error: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_android_package_names() {
+        assert!(validate_package_name("com.dts.freefireth").is_ok());
+        assert!(validate_package_name("org.godotengine.platformer").is_ok());
+        assert!(validate_package_name("bad;rm -rf /").is_err());
+        assert!(validate_package_name("noperiod").is_err());
+        assert!(validate_package_name("com.1invalid").is_err());
+    }
+
+    #[test]
+    fn refuses_apk_install_without_user_confirmation() {
+        let Ok(bridge) = AdbBridge::discover(5555) else {
+            return;
+        };
+        let res = bridge.install_apk(Path::new("nonexistent.apk"), false);
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn adb_version_probe_succeeds_when_installed() {
+        let Ok(bridge) = AdbBridge::discover(5555) else {
+            return;
+        };
+        let ver = bridge.version().expect("adb version");
+        assert!(ver.contains("Android Debug Bridge"));
+    }
+}

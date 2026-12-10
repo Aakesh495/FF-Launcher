@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread;
 
 use ff_core::CoreResult;
@@ -14,6 +15,14 @@ pub enum VirtualizationSupport {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ToolAvailability {
+    pub found: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HostDiagnostics {
     pub os_name: String,
     pub os_build: String,
@@ -23,11 +32,14 @@ pub struct HostDiagnostics {
     pub total_memory_mb: Option<u64>,
     pub available_memory_mb: Option<u64>,
     pub virtualization_support: VirtualizationSupport,
+    pub qemu_system: ToolAvailability,
+    pub qemu_img: ToolAvailability,
+    pub adb: ToolAvailability,
     pub notes: Vec<String>,
 }
 
-/// Probes real, locally observable host OS/CPU/memory characteristics without
-/// fabricating unavailable GPU or sensor metrics.
+/// Probes real, locally observable host OS/CPU/memory/WHPX/toolchain state
+/// without fabricating unavailable sensor metrics.
 pub fn collect_host_diagnostics() -> CoreResult<HostDiagnostics> {
     let cpu_logical_cores = thread::available_parallelism()
         .map(|n| n.get())
@@ -36,11 +48,27 @@ pub fn collect_host_diagnostics() -> CoreResult<HostDiagnostics> {
     let cpu_identifier = std::env::var("PROCESSOR_IDENTIFIER").ok();
     let (total_memory_mb, available_memory_mb) = query_memory_mb();
     let (os_name, os_build) = query_os_info();
-    let (virtualization_support, virt_note) = check_whpx_binary_presence();
+    let (virtualization_support, virt_note) = probe_whpx_capability();
+
+    let qemu_system = probe_tool(
+        "qemu-system-x86_64.exe",
+        &[r"D:\Aakesh\Tools\qemu\qemu-system-x86_64.exe", r"C:\Program Files\qemu\qemu-system-x86_64.exe"],
+        "--version",
+    );
+    let qemu_img = probe_tool(
+        "qemu-img.exe",
+        &[r"D:\Aakesh\Tools\qemu\qemu-img.exe", r"C:\Program Files\qemu\qemu-img.exe"],
+        "--version",
+    );
+    let adb = probe_tool(
+        "adb.exe",
+        &[r"D:\Aakesh\Tools\platform-tools\adb.exe"],
+        "version",
+    );
 
     let mut notes = vec![virt_note];
     notes.push(
-        "GPU model, VRAM, and live sensor telemetry are deferred to Phase 9 hardware monitoring."
+        "GPU model, VRAM, and active sensor telemetry are handled by Phase 9 performance probes."
             .to_string(),
     );
 
@@ -53,8 +81,60 @@ pub fn collect_host_diagnostics() -> CoreResult<HostDiagnostics> {
         total_memory_mb,
         available_memory_mb,
         virtualization_support,
+        qemu_system,
+        qemu_img,
+        adb,
         notes,
     })
+}
+
+pub fn find_tool_path(exe_name: &str, known_paths: &[&str]) -> Option<PathBuf> {
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    for candidate in known_paths {
+        let path = Path::new(candidate);
+        if path.is_file() {
+            return Some(path.to_path_buf());
+        }
+    }
+
+    None
+}
+
+fn probe_tool(exe_name: &str, known_paths: &[&str], version_arg: &str) -> ToolAvailability {
+    let Some(path) = find_tool_path(exe_name, known_paths) else {
+        return ToolAvailability {
+            found: false,
+            path: None,
+            version: None,
+        };
+    };
+
+    let version = Command::new(&path)
+        .arg(version_arg)
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .map(|line| line.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+
+    ToolAvailability {
+        found: true,
+        path: Some(path.display().to_string()),
+        version,
+    }
 }
 
 #[cfg(windows)]
@@ -69,24 +149,65 @@ fn query_os_info() -> (String, String) {
 }
 
 #[cfg(windows)]
-fn check_whpx_binary_presence() -> (VirtualizationSupport, String) {
-    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    let whpx_dll = Path::new(&system_root).join("System32").join("WinHvPlatform.dll");
-    if whpx_dll.exists() {
-        (
-            VirtualizationSupport::UnknownRequiresProbe,
-            "WinHvPlatform.dll is present on the host; active WHPX partition test runs in Phase 4.".to_string(),
-        )
-    } else {
-        (
-            VirtualizationSupport::UnknownRequiresProbe,
-            "WinHvPlatform.dll was not found in System32; HypervisorPlatform feature may need to be enabled in Windows Features.".to_string(),
-        )
+fn probe_whpx_capability() -> (VirtualizationSupport, String) {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryA(lpLibFileName: *const u8) -> *mut c_void;
+        fn GetProcAddress(hModule: *mut c_void, lpProcName: *const u8) -> *mut c_void;
+        fn FreeLibrary(hLibModule: *mut c_void) -> i32;
+    }
+
+    type WhvGetCapabilityFn =
+        unsafe extern "system" fn(u32, *mut u32, u32, *mut u32) -> i32;
+
+    // SAFETY: Loading WinHvPlatform.dll dynamically with null-terminated ASCII names avoids
+    // hard load-time failure on Windows builds lacking the WHPX feature DLL.
+    unsafe {
+        let module = LoadLibraryA(b"WinHvPlatform.dll\0".as_ptr());
+        if module.is_null() {
+            return (
+                VirtualizationSupport::Unsupported,
+                "WinHvPlatform.dll is not available; enable 'Windows Hypervisor Platform' in Windows Features.".to_string(),
+            );
+        }
+
+        let proc = GetProcAddress(module, b"WHvGetCapability\0".as_ptr());
+        if proc.is_null() {
+            FreeLibrary(module);
+            return (
+                VirtualizationSupport::UnknownRequiresProbe,
+                "WinHvPlatform.dll loaded, but WHvGetCapability symbol was not exported.".to_string(),
+            );
+        }
+
+        let get_cap: WhvGetCapabilityFn = std::mem::transmute(proc);
+        let mut present: u32 = 0;
+        let mut written: u32 = 0;
+        // WHvCapabilityCodeHypervisorPresent = 0
+        let hr = get_cap(0, &mut present, 4, &mut written);
+        FreeLibrary(module);
+
+        if hr >= 0 && present != 0 {
+            (
+                VirtualizationSupport::Supported,
+                "Windows Hypervisor Platform (WHPX) is enabled and operational (HypervisorPresent = 1).".to_string(),
+            )
+        } else {
+            (
+                VirtualizationSupport::Unsupported,
+                format!(
+                    "WHPX is currently disabled or unsupported by firmware/OS (hr=0x{:08x}, present={present}).",
+                    hr as u32
+                ),
+            )
+        }
     }
 }
 
 #[cfg(not(windows))]
-fn check_whpx_binary_presence() -> (VirtualizationSupport, String) {
+fn probe_whpx_capability() -> (VirtualizationSupport, String) {
     (
         VirtualizationSupport::Unsupported,
         "WHPX is only supported on Windows hosts.".to_string(),

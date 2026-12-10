@@ -68,6 +68,10 @@ These figures are engineering estimates and **must not** be presented as verifie
 - **Recommended (3D Gaming / Balanced-Performance preset):** 4+ physical cores (8+ threads, e.g., Ryzen 7 5825U baseline), 16 GB host RAM (4–6 GB VM allocation), SSD/NVMe, Vulkan 1.2+ / D3D11 GPU.
 
 ## 4. Risks & Mitigation Gates
-1. **Windows App Control / MinGW Toolchain on Dev Machine:** Direct `.cargo\bin\rustc.exe` / `cargo.exe` proxy calls triggered `os error 4551` in this environment, while `rustup run stable-x86_64-pc-windows-gnu` succeeded. Builds must support `x86_64-pc-windows-gnu` cleanly (including `WebView2Loader.dll` bundling) as well as MSVC on CI.
-2. **WHPX Feature Enablement:** Windows 11 Home users may have `HypervisorPlatform` disabled by default. Installer/onboarding must detect WHPX state and guide the user through sanctioned Windows feature enablement rather than silently failing or bypassing UAC.
-3. **Free Fire ARM + Anti-Cheat Compatibility:** Cannot be assumed until Phase 8 real-runtime verification.
+1. **Windows App Control / MinGW Toolchain on Dev Machine:** Direct `.cargo\bin\rustc.exe` / `cargo.exe` proxy calls triggered `os error 4551` in this environment, while `rustup run stable-x86_64-pc-windows-gnu` with portable `w64devkit` (`as`, `dlltool`, `windres`) succeeded cleanly.
+2. **WHPX Feature Enablement:** Confirmed operational locally (`WHvGetCapability(HypervisorPresent) = 1`) and QEMU 10.2.0 `-accel whpx` creates partitions without elevation.
+3. **Phase 4 Empirical WHPX CPU & 32-bit Compat Findings (AMD Ryzen 7 5825U):**
+   - `-cpu max` fails immediately with `WHPX: Unexpected VP exit code 4`. `-cpu qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt` boots cleanly.
+   - Dual-ABI `zygote64_32` (`android-x86_64-9.0-r2.iso`) hits `SIGSEGV (SI_KERNEL)` in 32-bit `app_process32` (`__kernel_vsyscall` and `__libc_int0x80` even with `vdso32=0`), whereas 64-bit `zygote64` and `system_server` run cleanly. **Architectural Action:** Custom FF AOSP images for Phase 4/5 should target **pure 64-bit `zygote64` (`x86_64`)** (no 32-bit `zygote_secondary` loop) unless WHPX 32-bit syscall compatibility is resolved.
+   - QEMU `-device virtio-vga` without `-display sdl,gl=on` causes `SurfaceFlinger` `SIGSEGV` in `GLExtensions::initWithEGLStrings`; `-display sdl,gl=on -device virtio-vga-gl` and SwiftShader `-vga std` (`nomodeset HWACCEL=0`) avoid this.
+4. **Free Fire ARM + Anti-Cheat Compatibility:** Cannot be assumed until Phase 8 real-runtime verification.
