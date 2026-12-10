@@ -64,7 +64,21 @@ pub fn get_runtime_overview(state: State<'_, AppState>) -> Result<RuntimeOvervie
 
 #[tauri::command]
 pub fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, AppError> {
-    state.runtime.stop()?;
+    if let Err(err) = state.runtime.stop() {
+        let _ = state.db.record_diagnostic_event(
+            "runtime",
+            "error",
+            &format!("Failed stopping runtime cleanly: {err}"),
+            None,
+        );
+        return Err(err);
+    }
+    let _ = state.db.record_diagnostic_event(
+        "runtime",
+        "info",
+        "Stopped QEMU WHPX runtime cleanly via QMP",
+        None,
+    );
     state.runtime.overview()
 }
 
@@ -198,7 +212,7 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
             phase: 4,
             name: "Android Runtime PoC".to_string(),
             status: "in_progress",
-            summary: "QEMU 10.2 + WHPX + QMP + Android-x86 kernel/SystemServer/SLIRP verified; 32-bit zygote WHPX & ADB hostfwd remain open.".to_string(),
+            summary: "QEMU+WHPX+QMP+SLIRP+ADB host connect (`device`), TCG sys.boot_completed=1, APK inspection/push/session stream, and VM stability/recovery verified; WHPX pure-64-bit AOSP build & live pm commit remain open.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 5,

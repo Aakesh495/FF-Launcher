@@ -1,4 +1,5 @@
-use std::io::{BufRead, BufReader, Write};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -7,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use ff_core::validation::validate_safe_segment;
 use ff_core::{AppError, CoreResult};
-use ff_diagnostics::find_tool_path;
+use ff_diagnostics::{find_tool_path, query_free_disk_mb};
 use ff_runtime_api::{GraphicsBackend, RuntimeBackend, RuntimeLifecycleState, RuntimeOverview};
 use serde::{Deserialize, Serialize};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,23 +41,77 @@ impl QemuLaunchConfig {
             return Err(AppError::validation("ports must be non-zero"));
         }
         if let Some(disk) = &self.disk_path {
-            if !disk.exists() {
-                return Err(AppError::filesystem(format!(
-                    "disk image does not exist: {}",
-                    disk.display()
-                )));
-            }
+            validate_qcow2_image(disk)?;
         }
         if let Some(iso) = &self.iso_path {
-            if !iso.exists() {
-                return Err(AppError::filesystem(format!(
-                    "boot ISO does not exist: {}",
-                    iso.display()
-                )));
-            }
+            validate_iso_image(iso)?;
         }
         Ok(())
     }
+}
+
+fn validate_qcow2_image(disk: &Path) -> CoreResult<()> {
+    if !disk.is_file() {
+        return Err(AppError::filesystem(format!(
+            "disk image does not exist: {}",
+            disk.display()
+        )));
+    }
+    let mut file = File::open(disk)
+        .map_err(|err| AppError::filesystem(format!("failed to open disk image: {err}")))?;
+    let len = file
+        .metadata()
+        .map_err(|err| AppError::filesystem(format!("failed to stat disk image: {err}")))?
+        .len();
+    if len < 512 {
+        return Err(AppError::validation(format!(
+            "corrupt or truncated qcow2 disk image ({} bytes): {}",
+            len,
+            disk.display()
+        )));
+    }
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)
+        .map_err(|err| AppError::filesystem(format!("failed to read disk image header: {err}")))?;
+    if &magic != b"QFI\xfb" {
+        return Err(AppError::validation(format!(
+            "invalid qcow2 header in disk image: {}",
+            disk.display()
+        )));
+    }
+    Ok(())
+}
+
+fn validate_iso_image(iso: &Path) -> CoreResult<()> {
+    if !iso.is_file() {
+        return Err(AppError::filesystem(format!(
+            "boot ISO does not exist: {}",
+            iso.display()
+        )));
+    }
+    let mut file = File::open(iso)
+        .map_err(|err| AppError::filesystem(format!("failed to open boot ISO: {err}")))?;
+    let len = file
+        .metadata()
+        .map_err(|err| AppError::filesystem(format!("failed to stat boot ISO: {err}")))?
+        .len();
+    if len < 36_864 {
+        return Err(AppError::validation(format!(
+            "corrupt or truncated ISO image ({} bytes): {}",
+            len,
+            iso.display()
+        )));
+    }
+    let mut sector = vec![0u8; 32_776];
+    file.read_exact(&mut sector)
+        .map_err(|err| AppError::filesystem(format!("failed to read ISO descriptor: {err}")))?;
+    if &sector[0x8001..0x8006] != b"CD001" {
+        return Err(AppError::validation(format!(
+            "invalid ISO 9660 primary volume descriptor: {}",
+            iso.display()
+        )));
+    }
+    Ok(())
 }
 
 /// Builds a validated, shell-free QEMU argument array for Windows x64 WHPX virtualization.
@@ -191,9 +246,21 @@ impl QemuImgManager {
     }
 
     pub fn create_qcow2(&self, target: &Path, size_mb: u32) -> CoreResult<()> {
+        self.create_qcow2_checked(target, size_mb, 16)
+    }
+
+    pub fn create_qcow2_checked(
+        &self,
+        target: &Path,
+        size_mb: u32,
+        reserve_free_mb: u64,
+    ) -> CoreResult<()> {
         if size_mb < 64 {
             return Err(AppError::validation("qcow2 image must be at least 64 MB"));
         }
+        let avail_mb = query_free_disk_mb(target);
+        validate_storage_headroom(avail_mb, reserve_free_mb)?;
+
         let output = Command::new(&self.exe_path)
             .args(["create", "-f", "qcow2"])
             .arg(target)
@@ -244,6 +311,17 @@ impl QemuImgManager {
         serde_json::from_slice(&output.stdout)
             .map_err(|err| AppError::runtime(format!("invalid qemu-img JSON output: {err}")))
     }
+}
+
+pub fn validate_storage_headroom(available_mb: Option<u64>, required_mb: u64) -> CoreResult<()> {
+    if let Some(avail) = available_mb {
+        if avail < required_mb {
+            return Err(AppError::filesystem(format!(
+                "insufficient disk space: {avail} MB available, {required_mb} MB required"
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub struct QmpClient {
@@ -344,6 +422,7 @@ struct RunningVm {
 
 pub struct QemuWhpxSupervisor {
     active: Mutex<Option<RunningVm>>,
+    last_error: Mutex<Option<String>>,
     image_installed: bool,
 }
 
@@ -363,8 +442,13 @@ impl QemuWhpxSupervisor {
     pub fn new(image_installed: bool) -> Self {
         Self {
             active: Mutex::new(None),
+            last_error: Mutex::new(None),
             image_installed,
         }
+    }
+
+    pub fn last_error(&self) -> Option<String> {
+        self.last_error.lock().ok().and_then(|g| g.clone())
     }
 
     pub fn start(&self, cfg: QemuLaunchConfig) -> CoreResult<()> {
@@ -372,8 +456,26 @@ impl QemuWhpxSupervisor {
             .active
             .lock()
             .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
-        if guard.is_some() {
-            return Err(AppError::runtime("a runtime VM instance is already running"));
+        if let Some(vm) = guard.as_mut() {
+            match vm.child.try_wait() {
+                Ok(None) => {
+                    return Err(AppError::runtime("a runtime VM instance is already running"));
+                }
+                Ok(Some(status)) => {
+                    let exited_vm = guard.take().expect("just checked Some");
+                    let stderr_tail = drain_child_stderr(exited_vm.child);
+                    warn!(
+                        instance_id = %exited_vm.config.instance_id,
+                        status = %status,
+                        stderr = %stderr_tail,
+                        "reclaiming crashed QEMU child before restart"
+                    );
+                }
+                Err(err) => {
+                    warn!("failed polling stale VM state before start: {err}");
+                    *guard = None;
+                }
+            }
         }
 
         let qemu_exe = resolve_qemu_system_path()?;
@@ -382,6 +484,7 @@ impl QemuWhpxSupervisor {
         info!(
             instance_id = %cfg.instance_id,
             qmp_port = cfg.qmp_port,
+            adb_host_port = cfg.adb_host_port,
             "starting QEMU WHPX runtime process"
         );
 
@@ -393,7 +496,33 @@ impl QemuWhpxSupervisor {
             .spawn()
             .map_err(|err| AppError::runtime(format!("failed to spawn QEMU: {err}")))?;
 
+        if let Ok(mut err_guard) = self.last_error.lock() {
+            *err_guard = None;
+        }
         *guard = Some(RunningVm { child, config: cfg });
+        Ok(())
+    }
+
+    pub fn restart(&self, cfg: QemuLaunchConfig) -> CoreResult<()> {
+        info!(instance_id = %cfg.instance_id, "restarting QEMU WHPX runtime instance");
+        self.stop()?;
+        self.start(cfg)
+    }
+
+    /// Forcefully terminates the active QEMU child process to test or recover from
+    /// an ungraceful VM crash without performing QMP `quit`.
+    pub fn terminate_active_child_for_recovery(&self) -> CoreResult<()> {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
+        let Some(vm) = guard.as_mut() else {
+            return Err(AppError::runtime("no active VM instance to terminate"));
+        };
+        vm.child
+            .kill()
+            .map_err(|err| AppError::runtime(format!("failed to kill QEMU process: {err}")))?;
+        let _ = vm.child.wait();
         Ok(())
     }
 
@@ -407,10 +536,18 @@ impl QemuWhpxSupervisor {
                 .as_mut()
                 .ok_or_else(|| AppError::runtime("no active VM instance"))?;
             if let Ok(Some(exit)) = vm.child.try_wait() {
-                *guard = None;
-                return Err(AppError::runtime(format!(
-                    "QEMU exited prematurely with status {exit}"
-                )));
+                let exited_vm = guard.take().expect("just checked as_mut");
+                let stderr_tail = drain_child_stderr(exited_vm.child);
+                let msg = if stderr_tail.is_empty() {
+                    format!("QEMU exited prematurely with status {exit}")
+                } else {
+                    format!("QEMU exited prematurely with status {exit}: {stderr_tail}")
+                };
+                error!(instance_id = %exited_vm.config.instance_id, "{msg}");
+                if let Ok(mut err_guard) = self.last_error.lock() {
+                    *err_guard = Some(msg.clone());
+                }
+                return Err(AppError::runtime(msg));
             }
             vm.config.qmp_port
         };
@@ -420,6 +557,9 @@ impl QemuWhpxSupervisor {
     }
 
     pub fn stop(&self) -> CoreResult<()> {
+        if let Ok(mut err_guard) = self.last_error.lock() {
+            *err_guard = None;
+        }
         let mut guard = self
             .active
             .lock()
@@ -463,22 +603,40 @@ impl QemuWhpxSupervisor {
         if let Some(vm) = guard.as_mut() {
             match vm.child.try_wait() {
                 Ok(None) => RuntimeLifecycleState::Running,
-                Ok(Some(_)) => {
-                    *guard = None;
-                    if self.image_installed {
-                        RuntimeLifecycleState::Stopped
-                    } else {
-                        RuntimeLifecycleState::Uninitialized
+                Ok(Some(status)) => {
+                    let exited_vm = guard.take().expect("just checked as_mut");
+                    let stderr_tail = drain_child_stderr(exited_vm.child);
+                    let msg = format!("QEMU exited unexpectedly ({status}): {stderr_tail}");
+                    warn!(instance_id = %exited_vm.config.instance_id, "{msg}");
+                    if let Ok(mut err_guard) = self.last_error.lock() {
+                        *err_guard = Some(msg);
                     }
+                    RuntimeLifecycleState::Error
                 }
                 Err(_) => RuntimeLifecycleState::Error,
             }
+        } else if self
+            .last_error
+            .lock()
+            .map(|g| g.is_some())
+            .unwrap_or(false)
+        {
+            RuntimeLifecycleState::Error
         } else if self.image_installed {
             RuntimeLifecycleState::Stopped
         } else {
             RuntimeLifecycleState::Uninitialized
         }
     }
+}
+
+fn drain_child_stderr(mut child: Child) -> String {
+    let Some(mut stderr) = child.stderr.take() else {
+        return String::new();
+    };
+    let mut buf = String::new();
+    let _ = stderr.read_to_string(&mut buf);
+    buf.trim().chars().take(500).collect()
 }
 
 impl RuntimeBackend for QemuWhpxSupervisor {
@@ -557,6 +715,51 @@ mod tests {
         let info = mgr.inspect_json(&disk).expect("inspect qcow2 json");
         assert_eq!(info["format"].as_str(), Some("qcow2"));
 
+        // Verify insufficient storage guard both directly and via checked image creation.
+        assert!(validate_storage_headroom(Some(500), 1024).is_err());
+        let oversized = dir.join("too_big.qcow2");
+        assert!(mgr.create_qcow2_checked(&oversized, 64, u64::MAX / 2).is_err());
+        assert!(!oversized.exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_corrupt_or_invalid_runtime_images() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ff_bad_imgs_{nonce}"));
+        fs::create_dir_all(&dir).unwrap();
+
+        let bad_qcow = dir.join("corrupt.qcow2");
+        fs::write(&bad_qcow, vec![0u8; 1024]).unwrap();
+
+        let bad_iso = dir.join("corrupt.iso");
+        fs::write(&bad_iso, vec![0u8; 40_000]).unwrap();
+
+        let base = QemuLaunchConfig {
+            instance_id: "img-test".to_string(),
+            vcpu_count: 1,
+            memory_mb: 128,
+            graphics_backend: GraphicsBackend::SwiftShaderFallback,
+            disk_path: Some(bad_qcow.clone()),
+            iso_path: None,
+            qmp_port: 4444,
+            adb_host_port: 5555,
+            headless: true,
+            enable_audio: false,
+        };
+        assert!(base.validate().is_err());
+
+        let iso_cfg = QemuLaunchConfig {
+            disk_path: None,
+            iso_path: Some(bad_iso),
+            ..base
+        };
+        assert!(iso_cfg.validate().is_err());
+
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -591,5 +794,50 @@ mod tests {
 
         supervisor.stop().expect("QEMU clean shutdown");
         assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Uninitialized);
+    }
+
+    #[test]
+    fn qemu_whpx_supports_repeated_restart_and_recovers_after_crash() {
+        if resolve_qemu_system_path().is_err() {
+            return;
+        }
+        let supervisor = QemuWhpxSupervisor::new(true);
+        let mk_cfg = || QemuLaunchConfig {
+            instance_id: "whpx-recovery".to_string(),
+            vcpu_count: 1,
+            memory_mb: 128,
+            graphics_backend: GraphicsBackend::SwiftShaderFallback,
+            disk_path: None,
+            iso_path: None,
+            qmp_port: allocate_ephemeral_port().expect("qmp port"),
+            adb_host_port: allocate_ephemeral_port().expect("adb port"),
+            headless: true,
+            enable_audio: false,
+        };
+
+        // Cycle 1: start & verify QMP
+        supervisor.start(mk_cfg()).expect("cycle 1 start");
+        assert!(!supervisor.query_qmp_status().expect("cycle 1 qmp").is_empty());
+
+        // Cycle 2: clean restart
+        supervisor.restart(mk_cfg()).expect("cycle 2 restart");
+        assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Running);
+        assert!(!supervisor.query_qmp_status().expect("cycle 2 qmp").is_empty());
+
+        // Simulate abrupt child termination & verify premature exit detection + recovery
+        supervisor
+            .terminate_active_child_for_recovery()
+            .expect("force kill active child");
+        assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Error);
+        assert!(supervisor.last_error().is_some());
+
+        // Recovery start should clear error state and run cleanly again
+        supervisor.start(mk_cfg()).expect("recovery start");
+        assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Running);
+        assert!(supervisor.last_error().is_none());
+        assert!(!supervisor.query_qmp_status().expect("recovery qmp").is_empty());
+
+        supervisor.stop().expect("final stop");
+        assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Stopped);
     }
 }

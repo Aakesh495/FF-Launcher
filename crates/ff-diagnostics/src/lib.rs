@@ -265,6 +265,64 @@ fn query_memory_mb() -> (Option<u64>, Option<u64>) {
     (None, None)
 }
 
+/// Queries available free disk space in MiB for `path` (walking up to the nearest
+/// existing ancestor if `path` has not been created yet).
+#[cfg(windows)]
+pub fn query_free_disk_mb(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lpDirectoryName: *const u16,
+            lpFreeBytesAvailableToCaller: *mut u64,
+            lpTotalNumberOfBytes: *mut u64,
+            lpTotalNumberOfFreeBytes: *mut u64,
+        ) -> i32;
+    }
+
+    let mut target = path;
+    while !target.exists() {
+        let Some(parent) = target.parent() else {
+            break;
+        };
+        if parent.as_os_str().is_empty() {
+            break;
+        }
+        target = parent;
+    }
+
+    let wide: Vec<u16> = target
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut avail: u64 = 0;
+    let mut total: u64 = 0;
+    let mut free: u64 = 0;
+
+    // SAFETY: `wide` is null-terminated UTF-16 and output pointers are valid stack locals.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut avail as *mut u64,
+            &mut total as *mut u64,
+            &mut free as *mut u64,
+        )
+    };
+    if ok != 0 {
+        Some(avail / (1024 * 1024))
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn query_free_disk_mb(_path: &Path) -> Option<u64> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
