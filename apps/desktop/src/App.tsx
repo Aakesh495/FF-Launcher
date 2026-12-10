@@ -1,9 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Menu } from "lucide-react";
-import type { NavSectionId } from "@shared/contracts/ipc";
+import type {
+  NavSectionId,
+  UpdateAppSettingsInputDto,
+} from "@shared/contracts/ipc";
 import { Sidebar } from "./components/Sidebar";
 import { StatusPill } from "./components/StatusPill";
-import { fetchShellSnapshot, type ShellSnapshot } from "./lib/ipc";
+import {
+  fetchShellSnapshot,
+  saveAppSettings,
+  saveGuestDisplayName,
+  type ShellSnapshot,
+} from "./lib/ipc";
 
 const DashboardView = lazy(() =>
   import("./views/DashboardView").then((m) => ({ default: m.DashboardView }))
@@ -60,6 +68,33 @@ export function App() {
     setMobileMenuOpen(false);
   };
 
+  const handleSaveSettings = async (input: UpdateAppSettingsInputDto) => {
+    const updated = await saveAppSettings(input);
+    setSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            settings: updated,
+            bootstrap: {
+              ...prev.bootstrap,
+              performanceProfile: updated.activePerformanceProfile,
+            },
+            runtime: {
+              ...prev.runtime,
+              graphicsBackend: updated.preferredGraphicsBackend,
+            },
+          }
+        : prev
+    );
+    return updated;
+  };
+
+  const handleSaveDisplayName = async (displayName: string) => {
+    const updated = await saveGuestDisplayName(displayName);
+    setSnapshot((prev) => (prev ? { ...prev, profile: updated } : prev));
+    return updated;
+  };
+
   const renderContent = () => {
     if (error) {
       return (
@@ -96,9 +131,19 @@ export function App() {
       case "performance":
         return <PerformanceView snapshot={snapshot} />;
       case "settings":
-        return <SettingsView snapshot={snapshot} />;
+        return (
+          <SettingsView
+            snapshot={snapshot}
+            onSaveSettings={handleSaveSettings}
+          />
+        );
       case "account":
-        return <AccountView />;
+        return (
+          <AccountView
+            snapshot={snapshot}
+            onSaveDisplayName={handleSaveDisplayName}
+          />
+        );
     }
   };
 

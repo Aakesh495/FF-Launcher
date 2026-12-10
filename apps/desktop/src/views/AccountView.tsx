@@ -1,4 +1,7 @@
-import { CheckCircle2, Cloud, Lock, UserCheck } from "lucide-react";
+import { CheckCircle2, Cloud, Lock, Save, UserCheck } from "lucide-react";
+import { useState } from "react";
+import type { LocalProfileDto } from "@shared/contracts/ipc";
+import type { ShellSnapshot } from "../lib/ipc";
 import { Card, SectionHeader } from "../components/Panel";
 import { StatusPill } from "../components/StatusPill";
 
@@ -11,12 +14,35 @@ const GUEST_CAPABILITIES = [
   "Run hardware diagnostics & performance monitoring",
 ];
 
-export function AccountView() {
+interface AccountViewProps {
+  snapshot: ShellSnapshot;
+  onSaveDisplayName: (displayName: string) => Promise<LocalProfileDto>;
+}
+
+export function AccountView({ snapshot, onSaveDisplayName }: AccountViewProps) {
+  const [displayName, setDisplayName] = useState(snapshot.profile.displayName);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setStatus(null);
+    try {
+      const updated = await onSaveDisplayName(displayName);
+      setDisplayName(updated.displayName);
+      setStatus("Local guest profile updated.");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Guest Mode & Optional Account"
-        subtitle="FF Launcher never forces account registration to install or play games locally."
+        subtitle="FF Launcher works completely offline without mandatory registration."
         actions={<StatusPill label="Guest Mode Active" tone="emerald" />}
       />
 
@@ -24,13 +50,36 @@ export function AccountView() {
         <Card>
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
             <UserCheck className="h-4 w-4 text-emerald-400" />
-            Active Session: Local Guest Profile
+            Active Session: {snapshot.profile.displayName}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-            All core launcher features operate offline and locally without an
-            account:
+
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              maxLength={40}
+              placeholder="Local guest display name"
+              className="flex-1 rounded-lg border border-zinc-800 bg-[#0b0d14] px-3 py-2 text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Saving..." : "Update Name"}
+            </button>
+          </div>
+          {status && (
+            <p className="mt-2 text-xs text-cyan-300">{status}</p>
+          )}
+
+          <p className="mt-4 text-xs leading-relaxed text-zinc-400">
+            Guest capabilities available offline:
           </p>
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-3 space-y-2">
             {GUEST_CAPABILITIES.map((cap) => (
               <li
                 key={cap}

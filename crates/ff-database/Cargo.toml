@@ -1,0 +1,13 @@
+[package]
+name = "ff-database"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+ff-runtime-api = { path = "../ff-runtime-api" }
+rusqlite.workspace = true
+serde.workspace = true
+tracing.workspace = true

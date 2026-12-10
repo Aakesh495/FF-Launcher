@@ -1,32 +1,95 @@
-import { FolderCog, Sliders } from "lucide-react";
+import { FolderCog, Save, Sliders } from "lucide-react";
 import { useState } from "react";
-import type { GraphicsBackend, PerformanceProfile } from "@shared/contracts/ipc";
+import type {
+  AppSettingsDto,
+  GraphicsBackend,
+  PerformanceProfile,
+  UpdateAppSettingsInputDto,
+} from "@shared/contracts/ipc";
 import type { ShellSnapshot } from "../lib/ipc";
 import { Card, SectionHeader } from "../components/Panel";
-import { PreviewNoticeBanner } from "../components/PreviewBanner";
 import { ProfileSelector } from "../components/ProfileSelector";
 import { StatusPill } from "../components/StatusPill";
 
-export function SettingsView({ snapshot }: { snapshot: ShellSnapshot }) {
-  const { bootstrap } = snapshot;
+interface SettingsViewProps {
+  snapshot: ShellSnapshot;
+  onSaveSettings: (input: UpdateAppSettingsInputDto) => Promise<AppSettingsDto>;
+}
+
+export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
+  const { bootstrap, settings, source } = snapshot;
   const [profile, setProfile] = useState<PerformanceProfile>(
-    bootstrap.performanceProfile
+    settings.activePerformanceProfile
   );
-  const [graphics, setGraphics] = useState<GraphicsBackend>("auto");
-  const [reduceAnimations, setReduceAnimations] = useState(false);
+  const [graphics, setGraphics] = useState<GraphicsBackend>(
+    settings.preferredGraphicsBackend
+  );
+  const [reduceAnimations, setReduceAnimations] = useState(
+    settings.reduceUiAnimations
+  );
+  const [adaptiveMonitoring, setAdaptiveMonitoring] = useState(
+    settings.adaptiveMonitoringEnabled
+  );
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveMessage(null);
+    try {
+      await onSaveSettings({
+        activePerformanceProfile: profile,
+        preferredGraphicsBackend: graphics,
+        reduceUiAnimations: reduceAnimations,
+        adaptiveMonitoringEnabled: adaptiveMonitoring,
+      });
+      setSaveMessage(
+        source === "tauri_ipc"
+          ? "Saved to local SQLite database."
+          : "Updated in browser preview memory."
+      );
+    } catch (err) {
+      setSaveMessage(
+        `Save failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Settings"
-        subtitle="Configure launcher behavior, default runtime resources, graphics backend preferences, and local storage paths."
-        actions={<StatusPill label="SQLite Persistence in Phase 3" tone="amber" />}
+        subtitle="Offline-first local settings stored in SQLite (`ff_launcher.sqlite`)."
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusPill
+              label={
+                source === "tauri_ipc"
+                  ? "SQLite Persistence Active"
+                  : "Browser Preview Memory"
+              }
+              tone={source === "tauri_ipc" ? "emerald" : "amber"}
+            />
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Saving..." : "Save Settings"}
+            </button>
+          </div>
+        }
       />
 
-      <PreviewNoticeBanner
-        title="Phase 2 Interactive Preview"
-        detail="Controls below preview Phase 3 settings schemas. Local SQLite persistence (`ff-database`) will save changes offline starting in Phase 3."
-      />
+      {saveMessage && (
+        <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+          {saveMessage}
+        </div>
+      )}
 
       <Card>
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-100">
@@ -74,6 +137,23 @@ export function SettingsView({ snapshot }: { snapshot: ShellSnapshot }) {
                 className="h-4 w-4 accent-cyan-400"
               />
             </label>
+
+            <label className="flex items-center justify-between rounded-lg border border-zinc-800/80 bg-[#0b0d14] p-3">
+              <div>
+                <div className="font-medium text-zinc-200">
+                  Adaptive Performance Sampling
+                </div>
+                <div className="mt-0.5 text-zinc-400">
+                  Slows monitoring intervals in background/idle states.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={adaptiveMonitoring}
+                onChange={(e) => setAdaptiveMonitoring(e.target.checked)}
+                className="h-4 w-4 accent-cyan-400"
+              />
+            </label>
           </div>
         </Card>
 
@@ -84,7 +164,7 @@ export function SettingsView({ snapshot }: { snapshot: ShellSnapshot }) {
           </h2>
           <dl className="mt-4 space-y-3 text-xs">
             <div className="rounded-lg border border-zinc-800/70 bg-[#0b0d14] p-3">
-              <dt className="text-zinc-400">Data Directory</dt>
+              <dt className="text-zinc-400">Data Directory (SQLite DB)</dt>
               <dd className="mt-1 break-all font-mono text-zinc-200">
                 {bootstrap.dataDir}
               </dd>
@@ -93,6 +173,12 @@ export function SettingsView({ snapshot }: { snapshot: ShellSnapshot }) {
               <dt className="text-zinc-400">Logs Directory</dt>
               <dd className="mt-1 break-all font-mono text-zinc-200">
                 {bootstrap.logsDir}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-zinc-800/70 bg-[#0b0d14] p-3">
+              <dt className="text-zinc-400">Last Saved Timestamp</dt>
+              <dd className="mt-1 font-mono text-zinc-300">
+                {settings.updatedAt}
               </dd>
             </div>
           </dl>

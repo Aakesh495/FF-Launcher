@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/ff-core",
+    "crates/ff-database",
     "crates/ff-runtime-api",
     "crates/ff-diagnostics",
     "apps/desktop/src-tauri",
@@ -17,6 +18,7 @@ authors = ["FF Launcher Team"]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
+rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1.43", features = ["rt-multi-thread", "sync", "time", "macros"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }

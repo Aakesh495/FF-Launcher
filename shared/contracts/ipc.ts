@@ -67,9 +67,45 @@ export interface PhaseRoadmapItemDto {
   summary: string;
 }
 
+export interface LocalProfileDto {
+  id: string;
+  displayName: string;
+  isGuest: boolean;
+  createdAt: string;
+}
+
+export interface AppSettingsDto {
+  profileId: string;
+  activePerformanceProfile: PerformanceProfile;
+  preferredGraphicsBackend: GraphicsBackend;
+  reduceUiAnimations: boolean;
+  adaptiveMonitoringEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface UpdateAppSettingsInputDto {
+  activePerformanceProfile: PerformanceProfile;
+  preferredGraphicsBackend: GraphicsBackend;
+  reduceUiAnimations: boolean;
+  adaptiveMonitoringEnabled: boolean;
+}
+
+export interface DiagnosticEventDto {
+  id: number;
+  category: string;
+  severity: string;
+  message: string;
+  createdAt: string;
+}
+
 export const IPC_COMMANDS = {
   GET_APP_BOOTSTRAP: "get_app_bootstrap",
   GET_HOST_DIAGNOSTICS: "get_host_diagnostics",
   GET_RUNTIME_OVERVIEW: "get_runtime_overview",
   GET_ROADMAP_STATUS: "get_roadmap_status",
+  GET_GUEST_PROFILE: "get_guest_profile",
+  UPDATE_GUEST_DISPLAY_NAME: "update_guest_display_name",
+  GET_APP_SETTINGS: "get_app_settings",
+  UPDATE_APP_SETTINGS: "update_app_settings",
+  LIST_DIAGNOSTIC_EVENTS: "list_diagnostic_events",
 } as const;

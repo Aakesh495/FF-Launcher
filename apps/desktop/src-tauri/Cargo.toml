@@ -14,6 +14,7 @@ tauri-build.workspace = true
 
 [dependencies]
 ff-core = { path = "../../../crates/ff-core" }
+ff-database = { path = "../../../crates/ff-database" }
 ff-diagnostics = { path = "../../../crates/ff-diagnostics" }
 ff-runtime-api = { path = "../../../crates/ff-runtime-api" }
 serde.workspace = true

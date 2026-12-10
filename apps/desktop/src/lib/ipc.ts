@@ -2,9 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   IPC_COMMANDS,
   type AppBootstrapDto,
+  type AppSettingsDto,
+  type DiagnosticEventDto,
   type HostDiagnosticsDto,
+  type LocalProfileDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
+  type UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
 
 export interface ShellSnapshot {
@@ -13,6 +17,9 @@ export interface ShellSnapshot {
   diagnostics: HostDiagnosticsDto;
   runtime: RuntimeOverviewDto;
   roadmap: PhaseRoadmapItemDto[];
+  profile: LocalProfileDto;
+  settings: AppSettingsDto;
+  diagnosticEvents: DiagnosticEventDto[];
 }
 
 export function isTauriRuntime(): boolean {
@@ -29,7 +36,7 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
       bootstrap: {
         appName: "FF Launcher",
         appVersion: "0.1.0",
-        phase: "Phase 1 — Greenfield Foundation (Browser Preview)",
+        phase: "Phase 3 — Local Core & Guest System (Browser Preview)",
         accountMode: "guest",
         performanceProfile: "balanced",
         dataDir: "Unavailable in browser preview (requires Tauri host)",
@@ -40,49 +47,82 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
         osName: "Unavailable outside Tauri host",
         osBuild: "Browser preview",
         cpuArch: "Unknown",
-        cpuLogicalCores: typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 0 : 0,
+        cpuLogicalCores:
+          typeof navigator !== "undefined"
+            ? navigator.hardwareConcurrency || 0
+            : 0,
         cpuIdentifier: null,
         totalMemoryMb: null,
         availableMemoryMb: null,
         virtualizationSupport: "unknown_requires_probe",
         notes: [
-          "Open via Tauri desktop app to query real Windows host diagnostics from Rust.",
+          "Open via Tauri desktop app to query real Windows host diagnostics and SQLite persistence.",
         ],
       },
       runtime: {
         runtimeId: "ff-aosp-x86_64",
         runtimeName: "FF Android Runtime",
-        runtimeVersion: "0.1.0-alpha (Phase 1)",
+        runtimeVersion: "0.1.0-alpha",
         targetAndroidVersion: "Android 14 (AOSP x86_64 target)",
         targetAbi: "x86_64",
         backendKind: "qemu-whpx (planned Phase 4 PoC)",
         graphicsBackend: "auto",
         lifecycleState: "uninitialized",
         imageInstalled: false,
-        summary: "Browser preview fallback active; launch via Tauri host for live Rust state.",
+        summary:
+          "Browser preview fallback active; launch via Tauri host for live Rust & SQLite state.",
       },
       roadmap: [
         {
           phase: 0,
           name: "Technical Research & Feasibility",
           status: "completed",
-          summary: "ADR-001 finalized: QEMU + WHPX + AOSP x86_64 + gfxstream/ANGLE strategy.",
+          summary:
+            "ADR-001 finalized: QEMU + WHPX + AOSP x86_64 + gfxstream/ANGLE strategy.",
         },
         {
-          phase: 1,
-          name: "Greenfield Foundation",
-          status: "in_progress",
-          summary: "Monorepo, Tauri 2 shell, React + TS + Tailwind, Rust core crates.",
+          phase: 3,
+          name: "Local Core & Guest System",
+          status: "completed",
+          summary: "SQLite persistence, migrations, offline guest profiles.",
         },
       ],
+      profile: {
+        id: "guest-default",
+        displayName: "Guest Gamer",
+        isGuest: true,
+        createdAt: "preview",
+      },
+      settings: {
+        profileId: "guest-default",
+        activePerformanceProfile: "balanced",
+        preferredGraphicsBackend: "auto",
+        reduceUiAnimations: false,
+        adaptiveMonitoringEnabled: true,
+        updatedAt: "preview",
+      },
+      diagnosticEvents: [],
     };
   }
 
-  const [bootstrap, diagnostics, runtime, roadmap] = await Promise.all([
+  const [
+    bootstrap,
+    diagnostics,
+    runtime,
+    roadmap,
+    profile,
+    settings,
+    diagnosticEvents,
+  ] = await Promise.all([
     invoke<AppBootstrapDto>(IPC_COMMANDS.GET_APP_BOOTSTRAP),
     invoke<HostDiagnosticsDto>(IPC_COMMANDS.GET_HOST_DIAGNOSTICS),
     invoke<RuntimeOverviewDto>(IPC_COMMANDS.GET_RUNTIME_OVERVIEW),
     invoke<PhaseRoadmapItemDto[]>(IPC_COMMANDS.GET_ROADMAP_STATUS),
+    invoke<LocalProfileDto>(IPC_COMMANDS.GET_GUEST_PROFILE),
+    invoke<AppSettingsDto>(IPC_COMMANDS.GET_APP_SETTINGS),
+    invoke<DiagnosticEventDto[]>(IPC_COMMANDS.LIST_DIAGNOSTIC_EVENTS, {
+      limit: 10,
+    }),
   ]);
 
   return {
@@ -91,5 +131,37 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
     diagnostics,
     runtime,
     roadmap,
+    profile,
+    settings,
+    diagnosticEvents,
   };
+}
+
+export async function saveAppSettings(
+  input: UpdateAppSettingsInputDto
+): Promise<AppSettingsDto> {
+  if (!isTauriRuntime()) {
+    return {
+      profileId: "guest-default",
+      ...input,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  return invoke<AppSettingsDto>(IPC_COMMANDS.UPDATE_APP_SETTINGS, { input });
+}
+
+export async function saveGuestDisplayName(
+  displayName: string
+): Promise<LocalProfileDto> {
+  if (!isTauriRuntime()) {
+    return {
+      id: "guest-default",
+      displayName: displayName.trim() || "Guest Gamer",
+      isGuest: true,
+      createdAt: "preview",
+    };
+  }
+  return invoke<LocalProfileDto>(IPC_COMMANDS.UPDATE_GUEST_DISPLAY_NAME, {
+    displayName,
+  });
 }
