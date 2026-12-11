@@ -338,6 +338,52 @@ export interface InputDispatchResultDto {
   resolvedTarget: string;
 }
 
+export interface LibraryGameDto {
+  gameId: string;
+  packageName: string;
+  title: string;
+  publisher: string;
+  category: string;
+  sourceType: string;
+  installedVersion: string | null;
+  storeVersion: string;
+  updateAvailable: boolean;
+  installState: string;
+  runtimeInstanceId: string;
+  installedAt: string | null;
+  lastLaunchedAt: string | null;
+  apkPath: string | null;
+  supportedAbis: string[];
+  isRunning: boolean;
+  runningPid: number | null;
+  artworkUrl: string | null;
+  artworkAccent: string | null;
+  hasAuthorizedDownload: boolean;
+}
+
+export interface LaunchHistoryDto {
+  id: string;
+  gameId: string;
+  packageName: string;
+  title: string;
+  runtimeInstanceId: string;
+  launchedAt: string;
+  exitStatus: string | null;
+  notes: string | null;
+}
+
+export interface MyGamesSnapshotDto {
+  runtimeRunning: boolean;
+  games: LibraryGameDto[];
+  launchHistory: LaunchHistoryDto[];
+}
+
+export interface GameLaunchResultDto {
+  packageName: string;
+  pid: number | null;
+  controlProfileName: string | null;
+}
+
 export const RUNTIME_STATUS_EVENT = "runtime://status";
 export const DOWNLOAD_PROGRESS_EVENT = "downloads://progress";
 
@@ -376,5 +422,10 @@ export const IPC_COMMANDS = {
   APPLY_RUNTIME_DISPLAY_SETTINGS: "apply_runtime_display_settings",
   DISPATCH_CONTROL_ACTION: "dispatch_control_action",
   DISPATCH_QMP_EVENTS: "dispatch_qmp_events",
+  SYNC_AND_LIST_MY_GAMES: "sync_and_list_my_games",
+  LAUNCH_INSTALLED_GAME: "launch_installed_game",
+  STOP_RUNNING_GAME: "stop_running_game",
+  UNINSTALL_INSTALLED_GAME: "uninstall_installed_game",
+  UPDATE_INSTALLED_GAME: "update_installed_game",
   GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
 } as const;

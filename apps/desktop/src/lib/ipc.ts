@@ -10,10 +10,12 @@ import {
   type ControlProfileDto,
   type DiagnosticEventDto,
   type DownloadRecordDto,
+  type GameLaunchResultDto,
   type HardwareAssessmentDto,
   type HostDiagnosticsDto,
   type InputDispatchResultDto,
   type LocalProfileDto,
+  type MyGamesSnapshotDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
   type RuntimeSessionStatusDto,
@@ -462,5 +464,45 @@ export async function dispatchControlAction(params: {
     down: params.down,
     normX: params.normX ?? null,
     normY: params.normY ?? null,
+  });
+}
+
+export async function syncAndListMyGames(): Promise<MyGamesSnapshotDto> {
+  if (!isTauriRuntime()) {
+    return {
+      runtimeRunning: false,
+      games: [],
+      launchHistory: [],
+    };
+  }
+  return invoke<MyGamesSnapshotDto>(IPC_COMMANDS.SYNC_AND_LIST_MY_GAMES);
+}
+
+export async function launchInstalledGame(
+  packageName: string
+): Promise<GameLaunchResultDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Launching Android games requires the Tauri desktop app.");
+  }
+  return invoke<GameLaunchResultDto>(IPC_COMMANDS.LAUNCH_INSTALLED_GAME, {
+    packageName,
+  });
+}
+
+export async function stopRunningGame(packageName: string): Promise<void> {
+  return invoke<void>(IPC_COMMANDS.STOP_RUNNING_GAME, { packageName });
+}
+
+export async function uninstallInstalledGame(
+  packageName: string
+): Promise<void> {
+  return invoke<void>(IPC_COMMANDS.UNINSTALL_INSTALLED_GAME, { packageName });
+}
+
+export async function updateInstalledGame(
+  packageName: string
+): Promise<DownloadRecordDto> {
+  return invoke<DownloadRecordDto>(IPC_COMMANDS.UPDATE_INSTALLED_GAME, {
+    packageName,
   });
 }

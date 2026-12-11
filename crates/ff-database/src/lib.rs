@@ -1,6 +1,7 @@
 pub mod migrations;
 pub mod models;
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -12,7 +13,8 @@ use tracing::info;
 use crate::migrations::{map_db_err, run_migrations};
 pub use crate::models::{
     AppSettingsRecord, ControlBindingRecord, ControlProfileRecord, DiagnosticEventRecord,
-    DownloadRecord, LocalProfileRecord, UpdateAppSettingsInput, UpsertControlBindingInput,
+    DownloadRecord, GuestPackageSyncInput, LaunchHistoryRecord, LibraryGameRecord,
+    LocalProfileRecord, StoreLibraryHint, UpdateAppSettingsInput, UpsertControlBindingInput,
     UpsertControlProfileInput, UpsertDownloadInput,
 };
 use crate::models::{
@@ -690,6 +692,367 @@ impl Database {
         Ok(())
     }
 
+    /// Synchronizes SQLite `games` and `game_installations` against the real Android guest PackageManager
+    /// inside a single transaction. Never creates fake installed entries.
+    pub fn sync_guest_installed_packages(
+        &self,
+        guest_pkgs: &[GuestPackageSyncInput],
+        store_hints: &HashMap<String, StoreLibraryHint>,
+    ) -> CoreResult<()> {
+        let active_set: HashSet<&str> = guest_pkgs
+            .iter()
+            .map(|p| p.package_name.as_str())
+            .collect();
+
+        let conn = self.lock_conn()?;
+        let tx = conn.unchecked_transaction().map_err(map_db_err)?;
+
+        // Mark previously installed rows absent from guest PM as uninstalled.
+        let mut stale_ids = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT gi.id, g.package_name
+                     FROM game_installations gi
+                     JOIN games g ON g.id = gi.game_id
+                     WHERE gi.runtime_instance_id = 'default-instance'
+                       AND gi.install_state = 'installed'",
+                )
+                .map_err(map_db_err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(map_db_err)?;
+            for row in rows {
+                let (inst_id, pkg) = row.map_err(map_db_err)?;
+                if !active_set.contains(pkg.as_str()) {
+                    stale_ids.push(inst_id);
+                }
+            }
+        }
+        for inst_id in stale_ids {
+            tx.execute(
+                "UPDATE game_installations
+                 SET install_state = 'uninstalled', updated_at = datetime('now')
+                 WHERE id = ?1",
+                [inst_id],
+            )
+            .map_err(map_db_err)?;
+        }
+
+        // Upsert every package confirmed present on Android guest.
+        for gp in guest_pkgs {
+            let hint = store_hints.get(&gp.package_name);
+            let existing_game_id: Option<String> = tx
+                .query_row(
+                    "SELECT id FROM games WHERE package_name = ?1",
+                    [&gp.package_name],
+                    |row| row.get(0),
+                )
+                .ok();
+
+            let game_id = if let Some(id) = existing_game_id {
+                if let Some(ref ver) = gp.version_name {
+                    tx.execute(
+                        "UPDATE games SET version = ?1 WHERE id = ?2",
+                        params![ver, &id],
+                    )
+                    .map_err(map_db_err)?;
+                }
+                id
+            } else {
+                let new_id = hint
+                    .map(|h| h.game_id.clone())
+                    .unwrap_or_else(|| format!("guest-{}", gp.package_name));
+                let title = hint
+                    .map(|h| h.title.clone())
+                    .unwrap_or_else(|| derive_title_from_package(&gp.package_name));
+                let publisher = hint
+                    .map(|h| h.publisher.clone())
+                    .unwrap_or_else(|| "User-Installed Android App".to_string());
+                let category = hint
+                    .map(|h| h.category.clone())
+                    .unwrap_or_else(|| "Installed APK".to_string());
+                let version = gp
+                    .version_name
+                    .clone()
+                    .or_else(|| hint.map(|h| h.version.clone()))
+                    .unwrap_or_else(|| "Installed".to_string());
+                let min_api = hint.map(|h| h.min_android_api as i64).unwrap_or(24);
+                let abis_str = gp
+                    .primary_cpu_abi
+                    .clone()
+                    .or_else(|| hint.map(|h| h.supported_abis.join(",")))
+                    .unwrap_or_else(|| "universal".to_string());
+
+                tx.execute(
+                    "INSERT INTO games (id, package_name, title, publisher, category, source_type, version, min_android_api, supported_abis)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'guest_discovered', ?6, ?7, ?8)",
+                    params![
+                        new_id,
+                        gp.package_name,
+                        title,
+                        publisher,
+                        category,
+                        version,
+                        min_api,
+                        abis_str
+                    ],
+                )
+                .map_err(map_db_err)?;
+                new_id
+            };
+
+            let inst_id = format!("inst-{game_id}");
+            let inst_time = gp.first_install_time.as_deref();
+            tx.execute(
+                "INSERT INTO game_installations (
+                    id, game_id, runtime_instance_id, install_state, installed_at, updated_at
+                 ) VALUES (
+                    ?1, ?2, 'default-instance', 'installed', COALESCE(?3, datetime('now')), datetime('now')
+                 )
+                 ON CONFLICT(game_id, runtime_instance_id) DO UPDATE SET
+                    install_state = 'installed',
+                    installed_at = COALESCE(game_installations.installed_at, ?3, datetime('now')),
+                    updated_at = datetime('now')",
+                params![inst_id, game_id, inst_time],
+            )
+            .map_err(map_db_err)?;
+        }
+
+        tx.commit().map_err(map_db_err)?;
+        Ok(())
+    }
+
+    pub fn ensure_game_record_for_package(
+        &self,
+        package_name: &str,
+        title: Option<&str>,
+        version: Option<&str>,
+        abis: &[String],
+        apk_path: Option<&str>,
+        apk_sha256: Option<&str>,
+        install_state: &str,
+    ) -> CoreResult<String> {
+        let existing: Option<String> = {
+            let conn = self.lock_conn()?;
+            conn.query_row(
+                "SELECT id FROM games WHERE package_name = ?1",
+                [package_name],
+                |row| row.get(0),
+            )
+            .ok()
+        };
+
+        let game_id = if let Some(id) = existing {
+            id
+        } else {
+            let derived = title
+                .filter(|s| !s.trim().is_empty())
+                .map(ToString::to_string)
+                .unwrap_or_else(|| derive_title_from_package(package_name));
+            let id = format!("local-{package_name}");
+            self.upsert_store_game(
+                &id,
+                package_name,
+                &derived,
+                "User-Imported APK",
+                "Local Import",
+                "user_imported",
+                version.unwrap_or("1.0"),
+                24,
+                abis,
+            )?;
+            id
+        };
+
+        self.mark_package_install_state(&game_id, install_state, apk_path, apk_sha256)?;
+        Ok(game_id)
+    }
+
+    /// Lists real installed and downloaded library items enriched with store hints and live PIDs.
+    pub fn list_library_games(
+        &self,
+        store_hints: &HashMap<String, StoreLibraryHint>,
+        running_pids: &HashMap<String, u32>,
+    ) -> CoreResult<Vec<LibraryGameRecord>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT g.id, g.package_name, g.title, g.publisher, g.category, g.source_type,
+                        g.version, g.supported_abis, gi.install_state, gi.runtime_instance_id,
+                        gi.installed_at, gi.apk_path,
+                        (SELECT MAX(lh.launched_at) FROM launch_history lh WHERE lh.game_id = g.id) AS last_launched
+                 FROM game_installations gi
+                 JOIN games g ON g.id = gi.game_id
+                 WHERE gi.runtime_instance_id = 'default-instance'
+                   AND gi.install_state IN ('installed', 'downloaded', 'installing', 'failed')
+                 ORDER BY (CASE WHEN gi.install_state = 'installed' THEN 0 ELSE 1 END),
+                          COALESCE(last_launched, gi.installed_at, gi.updated_at) DESC,
+                          g.title ASC",
+            )
+            .map_err(map_db_err)?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let abis_raw: String = row.get(7)?;
+                let supported_abis: Vec<String> = abis_raw
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .collect();
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    supported_abis,
+                    row.get::<_, String>(8)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, Option<String>>(10)?,
+                    row.get::<_, Option<String>>(11)?,
+                    row.get::<_, Option<String>>(12)?,
+                ))
+            })
+            .map_err(map_db_err)?;
+
+        let mut list = Vec::new();
+        for row in rows {
+            let (
+                game_id,
+                package_name,
+                title,
+                publisher,
+                category,
+                source_type,
+                db_version,
+                supported_abis,
+                install_state,
+                runtime_instance_id,
+                installed_at,
+                apk_path,
+                last_launched_at,
+            ) = row.map_err(map_db_err)?;
+
+            let hint = store_hints.get(&package_name);
+            let installed_version = if install_state == "installed" {
+                Some(db_version.clone())
+            } else {
+                None
+            };
+            let store_version = hint
+                .map(|h| h.version.clone())
+                .unwrap_or_else(|| db_version.clone());
+            let has_authorized_download = hint.map(|h| h.has_authorized_download).unwrap_or(false);
+            let update_available = is_update_available(
+                installed_version.as_deref(),
+                &store_version,
+                has_authorized_download,
+            );
+            let running_pid = running_pids.get(&package_name).copied();
+
+            list.push(LibraryGameRecord {
+                game_id,
+                package_name,
+                title: hint.map(|h| h.title.clone()).unwrap_or(title),
+                publisher: hint.map(|h| h.publisher.clone()).unwrap_or(publisher),
+                category: hint.map(|h| h.category.clone()).unwrap_or(category),
+                source_type,
+                installed_version,
+                store_version,
+                update_available,
+                install_state,
+                runtime_instance_id,
+                installed_at,
+                last_launched_at,
+                apk_path,
+                supported_abis,
+                is_running: running_pid.is_some(),
+                running_pid,
+                artwork_url: hint.and_then(|h| h.artwork_url.clone()),
+                artwork_accent: hint.and_then(|h| h.artwork_accent.clone()),
+                has_authorized_download,
+            });
+        }
+
+        Ok(list)
+    }
+
+    pub fn record_game_launch(
+        &self,
+        package_name: &str,
+        exit_status: &str,
+        notes: Option<&str>,
+    ) -> CoreResult<()> {
+        let conn = self.lock_conn()?;
+        let game_id: Option<String> = conn
+            .query_row(
+                "SELECT id FROM games WHERE package_name = ?1",
+                [package_name],
+                |row| row.get(0),
+            )
+            .ok();
+        let Some(gid) = game_id else {
+            return Ok(());
+        };
+        let lid = format!(
+            "launch-{}-{}",
+            package_name,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        );
+        conn.execute(
+            "INSERT INTO launch_history (id, game_id, runtime_instance_id, exit_status, notes)
+             VALUES (?1, ?2, 'default-instance', ?3, ?4)",
+            params![lid, gid, exit_status, notes],
+        )
+        .map_err(map_db_err)?;
+        Ok(())
+    }
+
+    pub fn list_launch_history(&self, limit: usize) -> CoreResult<Vec<LaunchHistoryRecord>> {
+        let clamped = limit.clamp(1, 50) as i64;
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT lh.id, lh.game_id, g.package_name, g.title, lh.runtime_instance_id,
+                        lh.launched_at, lh.exit_status, lh.notes
+                 FROM launch_history lh
+                 JOIN games g ON g.id = lh.game_id
+                 ORDER BY lh.launched_at DESC, lh.rowid DESC
+                 LIMIT ?1",
+            )
+            .map_err(map_db_err)?;
+
+        let rows = stmt
+            .query_map([clamped], |row| {
+                Ok(LaunchHistoryRecord {
+                    id: row.get(0)?,
+                    game_id: row.get(1)?,
+                    package_name: row.get(2)?,
+                    title: row.get(3)?,
+                    runtime_instance_id: row.get(4)?,
+                    launched_at: row.get(5)?,
+                    exit_status: row.get(6)?,
+                    notes: row.get(7)?,
+                })
+            })
+            .map_err(map_db_err)?;
+
+        let mut list = Vec::new();
+        for row in rows {
+            list.push(row.map_err(map_db_err)?);
+        }
+        Ok(list)
+    }
+
     fn lock_conn(&self) -> CoreResult<std::sync::MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| AppError::Internal {
             message: "database mutex poisoned".to_string(),
@@ -784,6 +1147,37 @@ fn seed_guest_defaults(conn: &mut Connection) -> CoreResult<()> {
     tx.commit().map_err(map_db_err)?;
     seed_default_control_profiles(conn)?;
     Ok(())
+}
+
+fn derive_title_from_package(pkg: &str) -> String {
+    let last = pkg.rsplit('.').next().unwrap_or(pkg);
+    let mut chars = last.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
+        None => pkg.to_string(),
+    }
+}
+
+fn is_update_available(
+    installed_ver: Option<&str>,
+    store_ver: &str,
+    has_authorized_download: bool,
+) -> bool {
+    if !has_authorized_download {
+        return false;
+    }
+    let Some(inst) = installed_ver else {
+        return false;
+    };
+    let inst_t = inst.trim();
+    let store_t = store_ver.trim();
+    if inst_t.is_empty()
+        || store_t.is_empty()
+        || !store_t.starts_with(|c: char| c.is_ascii_digit())
+    {
+        return false;
+    }
+    inst_t != store_t
 }
 
 fn query_control_bindings(
@@ -1200,5 +1594,81 @@ mod tests {
             }],
         };
         assert!(db.upsert_control_profile(&bad_coords).is_err());
+    }
+
+    #[test]
+    fn syncs_guest_installed_packages_and_tracks_launch_history() {
+        let db = Database::open_in_memory().expect("open memory DB");
+        let mut hints = HashMap::new();
+        hints.insert(
+            "org.fdroid.fdroid".to_string(),
+            StoreLibraryHint {
+                game_id: "org.fdroid.fdroid".to_string(),
+                package_name: "org.fdroid.fdroid".to_string(),
+                title: "F-Droid Open Source Client".to_string(),
+                publisher: "F-Droid".to_string(),
+                category: "Open Source".to_string(),
+                version: "1.21.0".to_string(),
+                min_android_api: 24,
+                supported_abis: vec!["x86_64".to_string()],
+                has_authorized_download: true,
+                artwork_url: None,
+                artwork_accent: Some("from-cyan-500/30".to_string()),
+            },
+        );
+
+        db.sync_guest_installed_packages(
+            &[
+                GuestPackageSyncInput {
+                    package_name: "org.fdroid.fdroid".to_string(),
+                    version_name: Some("1.20.0".to_string()),
+                    primary_cpu_abi: Some("x86_64".to_string()),
+                    first_install_time: Some("2026-12-11 21:00:00".to_string()),
+                },
+                GuestPackageSyncInput {
+                    package_name: "com.fflauncher.poctest".to_string(),
+                    version_name: Some("1.0.0".to_string()),
+                    primary_cpu_abi: None,
+                    first_install_time: None,
+                },
+            ],
+            &hints,
+        )
+        .expect("initial guest sync");
+
+        let mut pids = HashMap::new();
+        pids.insert("com.fflauncher.poctest".to_string(), 2057);
+
+        let games = db.list_library_games(&hints, &pids).expect("list library games");
+        assert_eq!(games.len(), 2);
+        let fdroid = games.iter().find(|g| g.package_name == "org.fdroid.fdroid").unwrap();
+        assert_eq!(fdroid.installed_version.as_deref(), Some("1.20.0"));
+        assert!(fdroid.update_available);
+
+        let poc = games.iter().find(|g| g.package_name == "com.fflauncher.poctest").unwrap();
+        assert!(poc.is_running);
+        assert_eq!(poc.running_pid, Some(2057));
+
+        db.record_game_launch("com.fflauncher.poctest", "launched", Some("pid=2057"))
+            .expect("record launch");
+        let history = db.list_launch_history(10).expect("launch history");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].package_name, "com.fflauncher.poctest");
+
+        // Uninstall removes stale installed state cleanly on next sync
+        db.sync_guest_installed_packages(
+            &[GuestPackageSyncInput {
+                package_name: "org.fdroid.fdroid".to_string(),
+                version_name: Some("1.21.0".to_string()),
+                primary_cpu_abi: Some("x86_64".to_string()),
+                first_install_time: None,
+            }],
+            &hints,
+        )
+        .expect("post-uninstall sync");
+
+        let after = db.list_library_games(&hints, &HashMap::new()).unwrap();
+        assert_eq!(after.len(), 1);
+        assert!(!after[0].update_available);
     }
 }

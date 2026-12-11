@@ -136,6 +136,67 @@ pub struct UpsertControlProfileInput {
     pub bindings: Vec<UpsertControlBindingInput>,
 }
 
+#[derive(Debug, Clone)]
+pub struct GuestPackageSyncInput {
+    pub package_name: String,
+    pub version_name: Option<String>,
+    pub primary_cpu_abi: Option<String>,
+    pub first_install_time: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StoreLibraryHint {
+    pub game_id: String,
+    pub package_name: String,
+    pub title: String,
+    pub publisher: String,
+    pub category: String,
+    pub version: String,
+    pub min_android_api: u32,
+    pub supported_abis: Vec<String>,
+    pub has_authorized_download: bool,
+    pub artwork_url: Option<String>,
+    pub artwork_accent: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryGameRecord {
+    pub game_id: String,
+    pub package_name: String,
+    pub title: String,
+    pub publisher: String,
+    pub category: String,
+    pub source_type: String,
+    pub installed_version: Option<String>,
+    pub store_version: String,
+    pub update_available: bool,
+    pub install_state: String,
+    pub runtime_instance_id: String,
+    pub installed_at: Option<String>,
+    pub last_launched_at: Option<String>,
+    pub apk_path: Option<String>,
+    pub supported_abis: Vec<String>,
+    pub is_running: bool,
+    pub running_pid: Option<u32>,
+    pub artwork_url: Option<String>,
+    pub artwork_accent: Option<String>,
+    pub has_authorized_download: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchHistoryRecord {
+    pub id: String,
+    pub game_id: String,
+    pub package_name: String,
+    pub title: String,
+    pub runtime_instance_id: String,
+    pub launched_at: String,
+    pub exit_status: Option<String>,
+    pub notes: Option<String>,
+}
+
 pub fn performance_profile_to_str(profile: PerformanceProfile) -> &'static str {
     match profile {
         PerformanceProfile::Potato => "potato",

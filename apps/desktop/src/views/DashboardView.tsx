@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
   Cpu,
@@ -10,10 +11,11 @@ import {
   Terminal,
 } from "lucide-react";
 import type {
+  MyGamesSnapshotDto,
   NavSectionId,
   RuntimeSessionStatusDto,
 } from "@shared/contracts/ipc";
-import type { ShellSnapshot } from "../lib/ipc";
+import { syncAndListMyGames, type ShellSnapshot } from "../lib/ipc";
 import { Card, StatTile } from "../components/Panel";
 import { RuntimeControlCenter } from "../components/RuntimeControlCenter";
 import { StatusPill } from "../components/StatusPill";
@@ -30,6 +32,32 @@ export function DashboardView({
   onSessionUpdate,
 }: DashboardViewProps) {
   const { bootstrap, diagnostics, runtime, runtimeSession, roadmap, source } = snapshot;
+  const [librarySummary, setLibrarySummary] = useState<MyGamesSnapshotDto>({
+    runtimeRunning: false,
+    games: [],
+    launchHistory: [],
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void syncAndListMyGames()
+      .then((res) => {
+        if (!cancelled) {
+          setLibrarySummary(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [runtimeSession.lifecycleState]);
+
+  const installedCount = librarySummary.games.filter(
+    (g) => g.installState === "installed"
+  ).length;
+  const downloadedCount = librarySummary.games.filter(
+    (g) => g.installState === "downloaded"
+  ).length;
 
   const memorySummary =
     diagnostics.totalMemoryMb !== null && diagnostics.availableMemoryMb !== null
@@ -121,9 +149,9 @@ export function DashboardView({
         />
         <StatTile
           icon={<Download className="h-4 w-4 text-emerald-400" />}
-          label="Downloads & Library"
-          value="0 Installed"
-          hint="Package store & APK manager wired in Phases 6–8"
+          label="My Games & Downloads"
+          value={`${installedCount} Installed`}
+          hint={`${downloadedCount} downloaded awaiting install • Open My Games`}
           accent="emerald"
         />
       </section>

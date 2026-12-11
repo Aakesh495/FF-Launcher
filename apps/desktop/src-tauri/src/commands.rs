@@ -6,7 +6,8 @@ use ff_apk_manager::{inspect_package_for_abilist, ApkInspectionReport};
 use ff_core::{AppBootstrap, AppError};
 use ff_database::{
     AppSettingsRecord, ControlProfileRecord, DiagnosticEventRecord, DownloadRecord,
-    LocalProfileRecord, UpdateAppSettingsInput, UpsertControlProfileInput,
+    GuestPackageSyncInput, LaunchHistoryRecord, LibraryGameRecord, LocalProfileRecord,
+    UpdateAppSettingsInput, UpsertControlProfileInput,
 };
 use ff_diagnostics::{collect_host_diagnostics, HostDiagnostics};
 use ff_downloads::DownloadState;
@@ -610,6 +611,202 @@ fn resolve_binding_qmp_events(
     Err(AppError::validation(format!(
         "unsupported binding target '{target}'"
     )))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyGamesSnapshot {
+    pub runtime_running: bool,
+    pub games: Vec<LibraryGameRecord>,
+    pub launch_history: Vec<LaunchHistoryRecord>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameLaunchResult {
+    pub package_name: String,
+    pub pid: Option<u32>,
+    pub control_profile_name: Option<String>,
+}
+
+#[tauri::command]
+pub fn sync_and_list_my_games(state: State<'_, AppState>) -> Result<MyGamesSnapshot, AppError> {
+    let hints = state.store.store_library_hints();
+    let mut running_pids = std::collections::HashMap::new();
+    let mut runtime_running = false;
+
+    if let Some(serial) = state.runtime.active_adb_serial() {
+        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+            if matches!(adb.device_state().as_deref(), Ok("device")) {
+                runtime_running = true;
+                if let Ok(guest_pkgs) = adb.list_third_party_packages_detailed() {
+                    let sync_inputs: Vec<GuestPackageSyncInput> = guest_pkgs
+                        .iter()
+                        .map(|p| GuestPackageSyncInput {
+                            package_name: p.package_name.clone(),
+                            version_name: p.version_name.clone(),
+                            primary_cpu_abi: p.primary_cpu_abi.clone(),
+                            first_install_time: p.first_install_time.clone(),
+                        })
+                        .collect();
+                    for gp in &guest_pkgs {
+                        if let Some(pid) = gp.running_pid {
+                            running_pids.insert(gp.package_name.clone(), pid);
+                        }
+                    }
+                    state.db.sync_guest_installed_packages(&sync_inputs, &hints)?;
+                }
+            }
+        }
+    }
+
+    let games = state.db.list_library_games(&hints, &running_pids)?;
+    let launch_history = state.db.list_launch_history(15)?;
+    Ok(MyGamesSnapshot {
+        runtime_running,
+        games,
+        launch_history,
+    })
+}
+
+#[tauri::command]
+pub fn launch_installed_game(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    package_name: String,
+) -> Result<GameLaunchResult, AppError> {
+    let pkg = validate_package_name(&package_name)?.to_string();
+    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
+        AppError::runtime(
+            "Android runtime is not running; start the runtime from Dashboard before playing",
+        )
+    })?;
+    let adb = AdbBridge::discover_serial(&serial)?;
+    if adb.device_state()? != "device" {
+        return Err(AppError::runtime(
+            "Android runtime ADB is not ready yet; wait for boot completion",
+        ));
+    }
+    if !adb.has_package(&pkg)? {
+        return Err(AppError::validation(format!(
+            "Package '{pkg}' is not currently installed on the Android runtime; sync library to refresh"
+        )));
+    }
+
+    let ctrl_profile = state.db.get_control_profile_for_package(&pkg).ok();
+    let ctrl_name = ctrl_profile.as_ref().map(|p| p.name.clone());
+    if let Some(ref ctrl) = ctrl_profile {
+        let _ = state.db.set_active_control_profile(&ctrl.id);
+        let _ = adb.apply_display_settings(
+            ctrl.target_width,
+            ctrl.target_height,
+            ctrl.target_dpi,
+            ctrl.target_fps,
+        );
+        if state.runtime.has_display_window() && ctrl.fullscreen_preferred {
+            let _ = state.coordinator.set_fullscreen(&app, &state.runtime, true);
+        }
+    }
+    if state.runtime.has_display_window() {
+        let _ = state.runtime.focus_display_window();
+    }
+
+    adb.launch_package(&pkg)?;
+    let mut pid = None;
+    for _ in 0..4 {
+        pid = adb.package_pid(&pkg).unwrap_or(None);
+        if pid.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+
+    let _ = state.db.record_game_launch(
+        &pkg,
+        "launched",
+        Some(&format!("pid={:?}", pid)),
+    );
+    let _ = state.db.record_diagnostic_event(
+        "library",
+        "info",
+        &format!("Launched {pkg} on {serial} (pid={:?})", pid),
+        None,
+    );
+
+    Ok(GameLaunchResult {
+        package_name: pkg,
+        pid,
+        control_profile_name: ctrl_name,
+    })
+}
+
+#[tauri::command]
+pub fn stop_running_game(
+    state: State<'_, AppState>,
+    package_name: String,
+) -> Result<(), AppError> {
+    let pkg = validate_package_name(&package_name)?.to_string();
+    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
+        AppError::runtime("Android runtime is not running")
+    })?;
+    let adb = AdbBridge::discover_serial(&serial)?;
+    adb.force_stop_package(&pkg)?;
+    let _ = state
+        .db
+        .record_diagnostic_event("library", "info", &format!("Stopped running game {pkg}"), None);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn uninstall_installed_game(
+    state: State<'_, AppState>,
+    package_name: String,
+) -> Result<(), AppError> {
+    let pkg = validate_package_name(&package_name)?.to_string();
+    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
+        AppError::runtime("Android runtime must be running to uninstall guest packages")
+    })?;
+    let adb = AdbBridge::discover_serial(&serial)?;
+    adb.uninstall_package(&pkg)?;
+    if adb.has_package(&pkg)? {
+        return Err(AppError::runtime(format!(
+            "Android PackageManager still reports '{pkg}' after uninstall"
+        )));
+    }
+
+    let _ = state
+        .db
+        .ensure_game_record_for_package(&pkg, None, None, &[], None, None, "uninstalled");
+    let _ = state.db.record_diagnostic_event(
+        "library",
+        "info",
+        &format!("Uninstalled {pkg} from Android runtime {serial}"),
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn update_installed_game(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    package_name: String,
+) -> Result<DownloadRecord, AppError> {
+    let pkg = validate_package_name(&package_name)?.to_string();
+    let hints = state.store.store_library_hints();
+    let hint = hints.get(&pkg).ok_or_else(|| {
+        AppError::validation(format!(
+            "No FF Store update metadata found for '{pkg}'"
+        ))
+    })?;
+    if !hint.has_authorized_download {
+        return Err(AppError::validation(format!(
+            "No authorized direct update URL exists for '{pkg}'; import an updated bundle manually."
+        )));
+    }
+    state
+        .store
+        .start_store_download(app, state.paths.clone(), state.db.clone(), &hint.game_id)
 }
 
 #[tauri::command]

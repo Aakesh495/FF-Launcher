@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use ff_android_manager::AdbBridge;
 use ff_apk_manager::{inspect_package_for_abilist, ApkInspectionReport};
 use ff_core::{AppError, AppPaths, CoreResult};
-use ff_database::{Database, DownloadRecord, UpsertDownloadInput};
+use ff_database::{Database, DownloadRecord, StoreLibraryHint, UpsertDownloadInput};
 use ff_diagnostics::query_free_disk_mb;
 use ff_downloads::{
     download_file_resumable, DownloadProgress, DownloadRequest, DownloadState, DOWNLOAD_CTRL_CANCEL,
@@ -64,6 +64,32 @@ impl StoreDownloadCoordinator {
             cache: StoreCatalogueCache::new(data_dir),
             controls: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn store_library_hints(&self) -> HashMap<String, StoreLibraryHint> {
+        let Ok((cat, _)) = self.cache.load_cached() else {
+            return HashMap::new();
+        };
+        cat.entries
+            .into_iter()
+            .map(|e| {
+                let pkg = e.package_name.clone();
+                let hint = StoreLibraryHint {
+                    game_id: e.id,
+                    package_name: pkg.clone(),
+                    title: e.title,
+                    publisher: e.publisher,
+                    category: e.category,
+                    version: e.version,
+                    min_android_api: e.min_android_api,
+                    supported_abis: e.supported_abis,
+                    has_authorized_download: e.download_url.is_some(),
+                    artwork_url: e.artwork_url,
+                    artwork_accent: e.artwork_accent,
+                };
+                (pkg, hint)
+            })
+            .collect()
     }
 
     pub fn query_page(
@@ -546,6 +572,17 @@ fn install_verified_package_with_tracking(
                     "installed",
                     recorded_path,
                     Some(&inspection.sha256),
+                );
+            } else {
+                let path_str = package_path.display().to_string();
+                let _ = db.ensure_game_record_for_package(
+                    &pkg_name,
+                    None,
+                    inspection.version_name.as_deref(),
+                    &inspection.supported_abis,
+                    Some(&path_str),
+                    Some(&inspection.sha256),
+                    "installed",
                 );
             }
             let _ = db.record_diagnostic_event(
