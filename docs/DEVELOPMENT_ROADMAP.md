@@ -8,7 +8,7 @@
 | 3 | Local Core & Guest System | Completed | SQLite (`ff-database`), migrations, guest profile, persisted settings |
 | 4 | Android Runtime PoC (Phase 01 Foundation) | Completed | Pure-64-bit AOSP 14 (`sdk_phone64_x86_64`) boots to `sys.boot_completed=1` (`22.75–29.23 s`) under WHPX + hardware `gfxstream` (`AMD Radeon` ES 3.1 / Vulkan 1.3), QMP, ADB `device`, live `ff-poc-test.apk` install/launch/uninstall, and 3-cycle restart + forced crash recovery verified |
 | 5 | FF Runtime Engine & Dashboard (Phase 02) | Completed | Event-driven `RuntimeCoordinator` wired to Dashboard `START`/`STOP`/`RESTART`, 7-step boot progress, ADB status, Win32 Qt display/borderless fullscreen toggle (`30.42 s` E2E), error recovery, and WCAG keyboard/reduced-motion upgrades |
-| 6 | FF Store | Core Implemented | `ff-store` local dev catalogue, search/categories, HTTPS & policy checks |
+| 6 | FF Store (Phase 03) | Completed | Paginated TTL-cached catalogue (`StoreCatalogueCache`), artwork metadata, throttled event-driven HTTP `Range` downloader, Pause/Resume/Retry/Cancel, SQLite persistence, and live HTTPS SHA-256 verification (`org.fdroid.fdroid`, `13.61 s`) |
 | 7 | Download & APK Manager | Core Implemented | `ff-apk-manager` (standard `.apk`) & `ff-downloads` resumable HTTPS; split APKs later |
 | 8 | Gaming Center | Pending | `My Games` launch flow & Free Fire real-runtime compatibility gate |
 | 9 | Performance Engine | Core Implemented | `ff-performance` Win32 hardware tiering, GPU adapter probe, clamping, adaptive cadence |

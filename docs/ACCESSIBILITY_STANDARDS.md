@@ -37,6 +37,6 @@
 | `apps/desktop/src/index.css` | Global `:focus-visible` outline and `@media (prefers-reduced-motion: reduce)` + `[data-reduce-motion="true"]` implemented in Phase 02. | **Fixed (Phase 02)** |
 | `apps/desktop/src/App.tsx` | Skip-to-content link, `<main id="main-content" tabIndex={-1}>`, `aria-expanded`, dialog modal, and `Escape` handler implemented in Phase 02. | **Fixed (Phase 02)** |
 | `apps/desktop/src/components/Sidebar.tsx` | Active nav button sets `aria-current="page"`, icons `aria-hidden="true"`, labels upgraded to `text-zinc-400`. | **Fixed (Phase 02)** |
-| `apps/desktop/src/views/StoreView.tsx`, `LibraryView.tsx` | Category/filter buttons lack `aria-pressed={isSelected}`; placeholder/label uses `text-zinc-500` (`< 4.5:1` on dark graphite). | Phase 03 / 06 |
-| `apps/desktop/src/views/SettingsView.tsx` | `<label>` wraps `<input>` and `<select>` well, but save confirmation lacks `aria-live="polite"`. | Phase 02 / 08 |
-| `apps/desktop/src/views/DownloadsView.tsx` | Form error box lacks `role="alert"`; APK `<dt className="text-zinc-500">` low contrast (`< 4.5:1`). | Phase 03 / 08 |
+| `apps/desktop/src/views/StoreView.tsx`, `LibraryView.tsx` | `StoreView.tsx` category/featured/selection pills now expose `aria-pressed` & contrast-upgraded `text-zinc-300`/`400` labels; `LibraryView.tsx` filter pills pending Phase 06. | **Fixed (`StoreView` Phase 03) / Pending (`LibraryView` Phase 06)** |
+| `apps/desktop/src/views/SettingsView.tsx` | `<label>` wraps `<input>` and `<select>` well, but save confirmation lacks `aria-live="polite"`. | Phase 08 |
+| `apps/desktop/src/views/DownloadsView.tsx` | Form error & queue alerts use `role="alert"`, download queue uses `role="progressbar"`, and `<dt>` labels upgraded to `text-zinc-400`. | **Fixed (Phase 03)** |

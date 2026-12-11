@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** Phases 00 (Audit & Baseline), 01 (Android Runtime Foundation), and 02 (Gaming Dashboard) **Completed & Verified**; Ready for **Phase 03 — FF Store**
+**Current Phase:** Phases 00 (Audit), 01 (Runtime Foundation), 02 (Gaming Dashboard), and 03 (FF Store) **Completed & Verified**; Ready for **Phase 04 — Google Play & Free Fire**
 
 ## Completed & Verified Milestones
 
@@ -14,12 +14,14 @@
   - **Async Event-Driven Control Plane ([runtime_controller.rs](./apps/desktop/src-tauri/src/runtime_controller.rs)):** Added `RuntimeCoordinator` orchestrating the 7-step `START` sequence (`validating_prerequisites` -> `starting_qemu` -> `connecting_qmp` -> `waiting_android_boot` -> `connecting_adb` -> `verifying_device_state` -> `opening_display`), clean `STOP` (`sync` + `reboot -p`), `RESTART`, `RECOVER` (child process tree cleanup), and live `"runtime://status"` Tauri events (`tokio::task::spawn_blocking`, never blocking the UI thread, never faking `Running`).
   - **Win32 Display & Borderless Fullscreen ([display_window.rs](./crates/ff-vm-manager/src/display_window.rs)):** Added `focus_display_window` & `set_fullscreen` targeting the active Qt `qemu-system-x86_64` top-level `HWND`; verified live end-to-end (`phase02_windowed_display_and_fullscreen_toggle`, `30.42 s`).
   - **Dashboard & Accessibility Upgrades:** Added [RuntimeControlCenter.tsx](./apps/desktop/src/components/RuntimeControlCenter.tsx) inside `DashboardView` & `RuntimeView` (`START`, `STOP`, `RESTART`, `Open Display`, `Fullscreen`, accessible `progressbar`, live ADB/QMP/GPU/Session cards, `role="alert"` error recovery), skip-to-content link, `Escape` drawer close, `:focus-visible`, non-color status icons, and `prefers-reduced-motion` + `data-reduce-motion`. Eliminated remaining production `panic!` / `.expect(...)` calls in [src-tauri/src/lib.rs](./apps/desktop/src-tauri/src/lib.rs).
+- **Phase 03 — FF Store (`Completed & Verified`)**
+  - **Cached Catalogue & Pagination ([ff-store](./crates/ff-store/src/lib.rs)):** Added `StoreCatalogueCache` (300s in-memory TTL + local JSON disk fallback), `StorePageQuery` / `StorePageResult` search + category pagination, HTTPS-only `artworkUrl` checks, and updated [dev-catalogue.json](./services/catalogue-api/dev-catalogue.json) with verified open-source entries (`org.fdroid.fdroid` `12,774,751` bytes + SHA-256) and `com.dts.freefiremax` / `com.fflauncher.inputdiag` metadata.
+  - **Resumable Download Engine & Persistence ([ff-downloads](./crates/ff-downloads/src/lib.rs), [ff-database](./crates/ff-database/src/lib.rs)):** Added `AtomicU8` pause/cancel controls (`DOWNLOAD_CTRL_RUN=0`, `DOWNLOAD_CTRL_PAUSE=1`, `DOWNLOAD_CTRL_CANCEL=2`), HTTP `416` stale-partial recovery, throttled progress callbacks, `.part` cleanup rules, SQLite `DownloadRecord` DAOs, and `mark_package_install_state` / `list_game_install_states` tracking.
+  - **Async Download Coordinator & Verified Install Flow ([download_manager.rs](./apps/desktop/src-tauri/src/download_manager.rs)):** Added `StoreDownloadCoordinator` emitting live `"downloads://progress"` events, SHA-256 verification before marking ready, user-confirmed `install_downloaded` (inspect APK + `install_apk`), and updated accessible [StoreView.tsx](./apps/desktop/src/views/StoreView.tsx) & [DownloadsView.tsx](./apps/desktop/src/views/DownloadsView.tsx); verified live end-to-end against F-Droid HTTPS (`phase03_verified_fdroid_https_download_and_inspect`, `13.61 s`, `64` progress events).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 03 (Next):** Wire `FF Store` download controls, pagination, cached artwork, progress, retry/cancel, and install status.
-- **Phase 03:** Wire `FF Store` download controls, pagination, cached artwork, progress, retry/cancel, and install status.
-- **Phase 04:** GMS/Play Store licensing evaluation, split APKs (`.apks`/`.xapk`), and Free Fire / Free Fire MAX ARM compatibility testing.
+- **Phase 04 (Next):** GMS/Play Store licensing evaluation, split APKs (`.apks`/`.xapk`), and Free Fire / Free Fire MAX ARM compatibility testing.
 - **Phases 05–09:** Gaming controls & keymaps, `My Games` guest PM sync, Performance Center (`Low Resource`/`Custom` migration & live telemetry), WCAG 2.2 AA audit, final QA & Authenticode-signed installer release.
