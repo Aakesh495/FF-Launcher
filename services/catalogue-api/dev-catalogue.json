@@ -1,6 +1,6 @@
 {
-  "catalogueVersion": "2026.12.10-dev",
-  "policyNote": "Local development catalogue for Phase 6. Contains only authorized, open-source, or explicit test entries.",
+  "catalogueVersion": "2026.12.11-dev",
+  "policyNote": "Local & authorized FF Store catalogue. Includes only verified open-source packages (with exact SHA-256) or explicit authorized-publisher integration targets. Never scrapes Google Play.",
   "entries": [
     {
       "id": "com.dts.freefireth",
@@ -18,8 +18,31 @@
       "recentlyAdded": false,
       "downloadUrl": null,
       "sha256": null,
-      "compatibilityNote": "Phase 8 target: requires authorized publisher package source, ARM translation evaluation, and real-runtime verification.",
+      "artworkAccent": "from-amber-500/30 via-orange-600/20 to-zinc-900",
+      "tags": ["Shooter", "ARM-Only", "Phase 04 Target"],
+      "compatibilityNote": "Phase 04 compatibility target: ARM-only native binaries require verified translation & publisher distribution approval before hosting or claiming support.",
       "description": "Primary commercial battle-royale compatibility target for FF Launcher."
+    },
+    {
+      "id": "com.dts.freefiremax",
+      "packageName": "com.dts.freefiremax",
+      "title": "Free Fire MAX",
+      "publisher": "Garena International (Authorized Integration Target)",
+      "category": "Battle Royale",
+      "distributionSource": "authorized_publisher_pending",
+      "version": "Target Integration",
+      "sizeBytes": null,
+      "minAndroidApi": 23,
+      "supportedAbis": ["arm64-v8a", "armeabi-v7a"],
+      "featured": true,
+      "popular": true,
+      "recentlyAdded": true,
+      "downloadUrl": null,
+      "sha256": null,
+      "artworkAccent": "from-violet-600/30 via-fuchsia-600/20 to-zinc-900",
+      "tags": ["HD Assets", "ARM-Only", "Phase 04 Target"],
+      "compatibilityNote": "Phase 04 compatibility target: split-APK/OBB and ARM translation validation required before launch support.",
+      "description": "Enhanced graphics edition of Free Fire evaluated alongside standard Free Fire in Phase 04."
     },
     {
       "id": "org.fdroid.fdroid",
@@ -28,16 +51,18 @@
       "publisher": "F-Droid Contributors",
       "category": "Open Source",
       "distributionSource": "open_source_gpl",
-      "version": "1.20.0",
-      "sizeBytes": 12000000,
+      "version": "Official Release",
+      "sizeBytes": 12774751,
       "minAndroidApi": 24,
       "supportedAbis": ["x86_64", "arm64-v8a", "armeabi-v7a", "x86"],
-      "featured": false,
+      "featured": true,
       "popular": true,
       "recentlyAdded": true,
-      "downloadUrl": null,
-      "sha256": null,
-      "compatibilityNote": "Architecture-independent Java/Kotlin APK suitable for Phase 4/6 open-source runtime validation.",
+      "downloadUrl": "https://f-droid.org/F-Droid.apk",
+      "sha256": "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959",
+      "artworkAccent": "from-cyan-500/30 via-sky-600/20 to-zinc-900",
+      "tags": ["GPLv3+", "Universal APK", "Verified Download"],
+      "compatibilityNote": "Verified HTTPS download & SHA-256 checksum; runs natively on pure 64-bit AOSP 14 WHPX.",
       "description": "Free and open-source Android app catalogue client (GPLv3+)."
     },
     {
@@ -56,8 +81,31 @@
       "recentlyAdded": true,
       "downloadUrl": null,
       "sha256": null,
-      "compatibilityNote": "Native x86_64 OpenGL ES / Vulkan test workload for Phase 4 graphics verification.",
-      "description": "Minimal MIT-licensed 3D scene for testing virtio-gpu / ANGLE rendering on Windows."
+      "artworkAccent": "from-emerald-500/30 via-teal-600/20 to-zinc-900",
+      "tags": ["MIT", "x86_64 Native", "GLES 3.1 / Vulkan"],
+      "compatibilityNote": "Native x86_64 OpenGL ES / Vulkan workload slot for gfxstream rendering benchmarks.",
+      "description": "Minimal MIT-licensed 3D scene specification for testing hardware GPU throughput."
+    },
+    {
+      "id": "com.fflauncher.inputdiag",
+      "packageName": "com.fflauncher.inputdiag",
+      "title": "FF Input & Latency Tester",
+      "publisher": "FF Launcher QA",
+      "category": "Utilities",
+      "distributionSource": "freeware_verified",
+      "version": "0.1.0-dev",
+      "sizeBytes": null,
+      "minAndroidApi": 26,
+      "supportedAbis": ["x86_64"],
+      "featured": false,
+      "popular": false,
+      "recentlyAdded": true,
+      "downloadUrl": null,
+      "sha256": null,
+      "artworkAccent": "from-indigo-500/30 via-blue-600/20 to-zinc-900",
+      "tags": ["x86_64", "Diagnostics", "Phase 05 Target"],
+      "compatibilityNote": "Planned keyboard/mouse mapping verification harness for Phase 05 gaming controls.",
+      "description": "Diagnostic utility specification for verifying keymap latency and multi-touch dispatch."
     }
   ]
 }

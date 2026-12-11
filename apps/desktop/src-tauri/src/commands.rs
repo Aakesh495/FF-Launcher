@@ -5,7 +5,8 @@ use ff_android_manager::validate_package_name;
 use ff_apk_manager::{inspect_apk, ApkInspectionReport};
 use ff_core::{AppBootstrap, AppError};
 use ff_database::{
-    AppSettingsRecord, DiagnosticEventRecord, LocalProfileRecord, UpdateAppSettingsInput,
+    AppSettingsRecord, DiagnosticEventRecord, DownloadRecord, LocalProfileRecord,
+    UpdateAppSettingsInput,
 };
 use ff_diagnostics::{collect_host_diagnostics, HostDiagnostics};
 use ff_downloads::DownloadState;
@@ -15,6 +16,7 @@ use ff_store::{StoreCatalogue, StoreEntry};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::download_manager::{StoreInstallResult, StorePageResponseDto};
 use crate::runtime_controller::RuntimeSessionStatus;
 use crate::AppState;
 
@@ -226,6 +228,84 @@ pub fn get_store_catalogue(
 }
 
 #[tauri::command]
+pub fn get_store_page(
+    state: State<'_, AppState>,
+    query: Option<String>,
+    category: Option<String>,
+    featured_only: Option<bool>,
+    page: Option<usize>,
+    page_size: Option<usize>,
+) -> Result<StorePageResponseDto, AppError> {
+    state.store.query_page(
+        &state.db,
+        query,
+        category,
+        featured_only,
+        page,
+        page_size,
+    )
+}
+
+#[tauri::command]
+pub fn start_store_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    entry_id: String,
+) -> Result<DownloadRecord, AppError> {
+    state
+        .store
+        .start_store_download(app, state.paths.clone(), state.db.clone(), &entry_id)
+}
+
+#[tauri::command]
+pub fn pause_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    download_id: String,
+) -> Result<DownloadRecord, AppError> {
+    state.store.pause_download(&app, &state.db, &download_id)
+}
+
+#[tauri::command]
+pub fn resume_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    download_id: String,
+) -> Result<DownloadRecord, AppError> {
+    state.store.resume_or_retry_download(
+        app,
+        state.paths.clone(),
+        state.db.clone(),
+        &download_id,
+    )
+}
+
+#[tauri::command]
+pub fn cancel_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    download_id: String,
+) -> Result<DownloadRecord, AppError> {
+    state.store.cancel_download(&app, &state.db, &download_id)
+}
+
+#[tauri::command]
+pub fn list_downloads(state: State<'_, AppState>) -> Result<Vec<DownloadRecord>, AppError> {
+    state.db.list_downloads()
+}
+
+#[tauri::command]
+pub fn install_downloaded_apk(
+    state: State<'_, AppState>,
+    download_id: String,
+    user_confirmed: bool,
+) -> Result<StoreInstallResult, AppError> {
+    state
+        .store
+        .install_downloaded(&state.db, &state.runtime, &download_id, user_confirmed)
+}
+
+#[tauri::command]
 pub fn inspect_apk_file(apk_path: String) -> Result<ApkInspectionReport, AppError> {
     let trimmed = apk_path.trim();
     if trimmed.is_empty() {
@@ -254,8 +334,12 @@ pub fn validate_android_package_id(package_name: String) -> Result<String, AppEr
 }
 
 #[tauri::command]
-pub fn get_download_queue_status() -> DownloadState {
-    DownloadState::Queued
+pub fn get_download_queue_status(state: State<'_, AppState>) -> DownloadState {
+    match state.db.list_downloads() {
+        Ok(rows) if rows.iter().any(|d| d.status == "downloading") => DownloadState::Downloading,
+        Ok(rows) if rows.iter().any(|d| d.status == "paused") => DownloadState::Paused,
+        _ => DownloadState::Queued,
+    }
 }
 
 #[tauri::command]
@@ -299,9 +383,9 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
         },
         PhaseRoadmapItem {
             phase: 6,
-            name: "FF Store & Dev Catalogue".to_string(),
+            name: "FF Store & Download Pipeline (Phase 03)".to_string(),
             status: "completed",
-            summary: "ff-store local development catalogue, search/filtering, HTTPS & policy checks.".to_string(),
+            summary: "Paginated TTL-cached catalogue, search/categories/featured/details/artwork, event-driven resumable HTTPS downloader, pause/resume/retry/cancel, SHA-256 verification, and SQLite download persistence.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 7,

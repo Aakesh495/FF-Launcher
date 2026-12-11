@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
+  DOWNLOAD_PROGRESS_EVENT,
   IPC_COMMANDS,
   RUNTIME_STATUS_EVENT,
   type ApkInspectionReportDto,
   type AppBootstrapDto,
   type AppSettingsDto,
   type DiagnosticEventDto,
+  type DownloadRecordDto,
   type HardwareAssessmentDto,
   type HostDiagnosticsDto,
   type LocalProfileDto,
@@ -14,6 +16,8 @@ import {
   type RuntimeOverviewDto,
   type RuntimeSessionStatusDto,
   type StoreCatalogueResponseDto,
+  type StoreInstallResultDto,
+  type StorePageResponseDto,
   type UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
 
@@ -298,6 +302,82 @@ export async function subscribeRuntimeStatus(
     return () => {};
   }
   return listen<RuntimeSessionStatusDto>(RUNTIME_STATUS_EVENT, (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function fetchStorePage(params: {
+  query?: string;
+  category?: string;
+  featuredOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}): Promise<StorePageResponseDto | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<StorePageResponseDto>(IPC_COMMANDS.GET_STORE_PAGE, {
+    query: params.query ?? null,
+    category: params.category ?? null,
+    featuredOnly: params.featuredOnly ?? false,
+    page: params.page ?? 1,
+    pageSize: params.pageSize ?? 4,
+  });
+}
+
+export async function startStoreDownload(
+  entryId: string
+): Promise<DownloadRecordDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Starting package downloads requires the Tauri desktop app.");
+  }
+  return invoke<DownloadRecordDto>(IPC_COMMANDS.START_STORE_DOWNLOAD, {
+    entryId,
+  });
+}
+
+export async function pauseDownload(
+  downloadId: string
+): Promise<DownloadRecordDto> {
+  return invoke<DownloadRecordDto>(IPC_COMMANDS.PAUSE_DOWNLOAD, { downloadId });
+}
+
+export async function resumeDownload(
+  downloadId: string
+): Promise<DownloadRecordDto> {
+  return invoke<DownloadRecordDto>(IPC_COMMANDS.RESUME_DOWNLOAD, { downloadId });
+}
+
+export async function cancelDownload(
+  downloadId: string
+): Promise<DownloadRecordDto> {
+  return invoke<DownloadRecordDto>(IPC_COMMANDS.CANCEL_DOWNLOAD, { downloadId });
+}
+
+export async function listDownloads(): Promise<DownloadRecordDto[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<DownloadRecordDto[]>(IPC_COMMANDS.LIST_DOWNLOADS);
+}
+
+export async function installDownloadedApk(
+  downloadId: string,
+  userConfirmed: boolean
+): Promise<StoreInstallResultDto> {
+  return invoke<StoreInstallResultDto>(IPC_COMMANDS.INSTALL_DOWNLOADED_APK, {
+    downloadId,
+    userConfirmed,
+  });
+}
+
+export async function subscribeDownloadProgress(
+  handler: (record: DownloadRecordDto) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<DownloadRecordDto>(DOWNLOAD_PROGRESS_EVENT, (event) => {
     handler(event.payload);
   });
 }

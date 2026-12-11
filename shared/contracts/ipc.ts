@@ -123,8 +123,51 @@ export interface StoreEntryDto {
   recentlyAdded: boolean;
   downloadUrl: string | null;
   sha256: string | null;
+  artworkUrl?: string | null;
+  artworkAccent?: string | null;
+  tags?: string[];
   compatibilityNote: string;
   description: string;
+}
+
+export interface StoreEntryViewItemDto extends StoreEntryDto {
+  installStatus: string;
+  downloadId: string | null;
+  downloadedBytes: number;
+  totalBytes: number | null;
+}
+
+export interface StorePageResponseDto {
+  catalogueVersion: string;
+  policyNote: string;
+  entries: StoreEntryViewItemDto[];
+  categories: string[];
+  page: number;
+  pageSize: number;
+  totalEntries: number;
+  totalPages: number;
+  cacheHit: boolean;
+}
+
+export interface DownloadRecordDto {
+  id: string;
+  gameId: string | null;
+  packageName: string | null;
+  title: string | null;
+  sourceUrl: string;
+  destinationPath: string;
+  totalBytes: number | null;
+  downloadedBytes: number;
+  sha256: string | null;
+  status: string;
+  errorMessage: string | null;
+  updatedAt: string;
+}
+
+export interface StoreInstallResultDto {
+  packageName: string;
+  inspection: ApkInspectionReportDto;
+  installed: boolean;
 }
 
 export interface StoreCatalogueResponseDto {
@@ -219,6 +262,7 @@ export interface RuntimeSessionStatusDto {
 }
 
 export const RUNTIME_STATUS_EVENT = "runtime://status";
+export const DOWNLOAD_PROGRESS_EVENT = "downloads://progress";
 
 export const IPC_COMMANDS = {
   GET_APP_BOOTSTRAP: "get_app_bootstrap",
@@ -238,6 +282,13 @@ export const IPC_COMMANDS = {
   UPDATE_APP_SETTINGS: "update_app_settings",
   LIST_DIAGNOSTIC_EVENTS: "list_diagnostic_events",
   GET_STORE_CATALOGUE: "get_store_catalogue",
+  GET_STORE_PAGE: "get_store_page",
+  START_STORE_DOWNLOAD: "start_store_download",
+  PAUSE_DOWNLOAD: "pause_download",
+  RESUME_DOWNLOAD: "resume_download",
+  CANCEL_DOWNLOAD: "cancel_download",
+  LIST_DOWNLOADS: "list_downloads",
+  INSTALL_DOWNLOADED_APK: "install_downloaded_apk",
   INSPECT_APK_FILE: "inspect_apk_file",
   GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
 } as const;

@@ -1,8 +1,10 @@
 mod commands;
+mod download_manager;
 mod runtime_controller;
 
 use std::sync::Arc;
 
+use download_manager::StoreDownloadCoordinator;
 use ff_core::{logging, AppPaths};
 use ff_database::Database;
 use ff_vm_manager::{has_provisioned_x86_64_runtime, QemuWhpxSupervisor};
@@ -14,6 +16,7 @@ pub struct AppState {
     pub db: Arc<Database>,
     pub runtime: Arc<QemuWhpxSupervisor>,
     pub coordinator: Arc<RuntimeCoordinator>,
+    pub store: Arc<StoreDownloadCoordinator>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -55,12 +58,14 @@ pub fn run() {
     );
 
     let has_image = has_provisioned_x86_64_runtime(&paths.runtimes_dir);
+    let store = Arc::new(StoreDownloadCoordinator::new(&paths.data_dir));
 
     let state = AppState {
         paths,
         db,
         runtime: Arc::new(QemuWhpxSupervisor::new(has_image)),
         coordinator: Arc::new(RuntimeCoordinator::new(has_image)),
+        store,
     };
 
     if let Err(err) = tauri::Builder::default()
@@ -83,6 +88,13 @@ pub fn run() {
             commands::update_app_settings,
             commands::list_diagnostic_events,
             commands::get_store_catalogue,
+            commands::get_store_page,
+            commands::start_store_download,
+            commands::pause_download,
+            commands::resume_download,
+            commands::cancel_download,
+            commands::list_downloads,
+            commands::install_downloaded_apk,
             commands::inspect_apk_file,
             commands::get_hardware_assessment,
             commands::get_optional_account_status,

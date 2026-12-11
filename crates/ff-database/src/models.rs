@@ -41,6 +41,36 @@ pub struct DiagnosticEventRecord {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadRecord {
+    pub id: String,
+    pub game_id: Option<String>,
+    pub package_name: Option<String>,
+    pub title: Option<String>,
+    pub source_url: String,
+    pub destination_path: String,
+    pub total_bytes: Option<u64>,
+    pub downloaded_bytes: u64,
+    pub sha256: Option<String>,
+    pub status: String,
+    pub error_message: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct UpsertDownloadInput {
+    pub id: String,
+    pub game_id: Option<String>,
+    pub source_url: String,
+    pub destination_path: String,
+    pub total_bytes: Option<u64>,
+    pub downloaded_bytes: u64,
+    pub sha256: Option<String>,
+    pub status: String,
+    pub error_message: Option<String>,
+}
+
 pub fn performance_profile_to_str(profile: PerformanceProfile) -> &'static str {
     match profile {
         PerformanceProfile::Potato => "potato",
