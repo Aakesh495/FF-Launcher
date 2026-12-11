@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** Phases 00–04 (`04A` Feasibility + `04B` Split APK/APKS/XAPK & Runtime Prerequisite Remediation) **Completed & Verified**; Ready for **Phase 05 — Gaming Controls** (while `Free Fire` / `Google Play` remain honestly **Blocked/Excluded** due to missing ARM64 native bridge & GMS MADA licensing)
+**Current Phase:** Phases 00–05 (**05 — Gaming Controls**) **Completed & Verified**; Ready for **Phase 06 — My Games**
 
 ## Completed & Verified Milestones
 
@@ -25,11 +25,15 @@
   - **Prerequisite Remediation (`Step 04B-0`):** Fixed out-of-order DEX `map_list` offsets (`0x2002` before `0x2001`) in [build_test_apk.py](./scripts/build_test_apk.py), regenerated valid v1-signed [ff-poc-test.apk](./tests/fixtures/ff-poc-test.apk), and hardened [phase01_runtime_e2e.rs](./apps/desktop/src-tauri/tests/phase01_runtime_e2e.rs) to assert sustained (`> 2s`) process liveness; re-verified all 4 WHPX cycles (`pid=2057`, `111.75 s`).
   - **Streaming Safe `.apk`/`.apks`/`.xapk` Engine ([ff-apk-manager](./crates/ff-apk-manager/src/lib.rs)):** Replaced full-file buffer loads with bounded seek-based ZIP/Zip64 CD streaming, symlink/traversal/zip-bomb guards, split `package_name` & signature consistency validation, OBB `Android/obb/<pkg>/` sanitization, GMS dependency hints, and RAII `ScopedTempDir` cleanup (`4` unit tests).
   - **Atomic Multi-Split Installer & Honest UI ([ff-android-manager](./crates/ff-android-manager/src/lib.rs), [download_manager.rs](./apps/desktop/src-tauri/src/download_manager.rs), [DownloadsView.tsx](./apps/desktop/src/views/DownloadsView.tsx), [StoreView.tsx](./apps/desktop/src/views/StoreView.tsx)):** Added `supported_abis()`, `api_level()`, `has_native_bridge()`, `has_package()`, `install_multiple_apks`, `deploy_obb_files`, `install_package_bundle`, and `install_local_package` IPC with 2-step confirmation + honest ARM64/GMS notices; verified live end-to-end (`phase04_split_xapk_obb_and_arm_block_e2e`, `pid=2070`, `arm_block=true`, `33.66 s`).
+- **Phase 05 — Gaming Controls (`Completed & Verified`)**
+  - **SQLite Control Schema & CRUD ([002_gaming_controls.sql](./crates/ff-database/migrations/002_gaming_controls.sql), [ff-database](./crates/ff-database/src/lib.rs)):** Added `control_profiles` + `control_bindings` tables, seeded built-in `ctrl-default` (`1280×720`, `240` DPI, `60` FPS) and `ctrl-shooter` (`1600×900`, `280` DPI, `60` FPS, fullscreen), transactional save/switch/delete DAOs, and game-specific `package_name` profile lookup (`2` unit tests).
+  - **Persistent `TCP_NODELAY` QMP Input & Live Display Engine ([ff-vm-manager](./crates/ff-vm-manager/src/lib.rs), [ff-android-manager](./crates/ff-android-manager/src/lib.rs)):** Added persistent `QmpClient` reuse (`send_input_events` supporting whitelisted `qcode` keys, normalized `[0.0..=1.0]` -> `0..=32767` `abs` coordinates, mouse buttons, taps, relative motion) with zero per-key TCP/adb spawn overhead, plus live `apply_display_settings` (`wm size`, `wm density`, `peak_refresh_rate`) wired into [runtime_controller.rs](./apps/desktop/src-tauri/src/runtime_controller.rs) startup & fullscreen flow.
+  - **Controls Editor UI & Live Verification ([ControlsView.tsx](./apps/desktop/src/views/ControlsView.tsx)):** Added code-split `Controls` view (`21.06 kB` chunk) featuring profile management, package assignment, resolution/DPI/FPS/fullscreen controls, sensitivity/DPI sliders, interactive normalized 16:9 canvas pin placer, click-to-rebind keyboard capture (`Esc` cancel), and QMP roundtrip probe; verified live end-to-end (`phase05_live_qmp_input_display_and_fullscreen_e2e`: `key_us=6166`, `tap_us=5993`, `wm=1600x900@280dpi`, fullscreen toggle `29.39 s`).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 05 (Next):** Gaming controls & SQLite-persisted keymaps/mouse bindings + FPS/resolution/sensitivity profiles.
-- **Phases 06–09:** `My Games` live guest PM sync (`pm list packages`), Performance Center (`Low Resource`/`Custom` migration & live telemetry), WCAG 2.2 AA audit, final QA & Authenticode-signed installer release.
+- **Phase 06 (Next):** `My Games` live guest PackageManager sync (`pm list packages`), launch/update/uninstall backed by live Android state.
+- **Phases 07–09:** Performance Center (`Low Resource`/`Custom` migration & live Win32/runtime telemetry), WCAG 2.2 AA & Rust quality audit, final QA & Authenticode-signed installer release.
 - **Platform Constraints Documented in Phase 04A:** Commercial GMS (`Play Store`) distribution & ARM64-only protected games (`com.dts.freefireth`, `com.dts.freefiremax`) remain **Blocked** unless legally distributable ARM64 translation / native `x86_64` builds and authorized licensing are obtained.

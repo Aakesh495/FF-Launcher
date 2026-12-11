@@ -10,8 +10,8 @@
 | 5 | FF Runtime Engine & Dashboard (Phase 02) | Completed | Event-driven `RuntimeCoordinator` wired to Dashboard `START`/`STOP`/`RESTART`, 7-step boot progress, ADB status, Win32 Qt display/borderless fullscreen toggle (`30.42 s` E2E), error recovery, and WCAG keyboard/reduced-motion upgrades |
 | 6 | FF Store (Phase 03) | Completed | Paginated TTL-cached catalogue (`StoreCatalogueCache`), artwork metadata, throttled event-driven HTTP `Range` downloader, Pause/Resume/Retry/Cancel, SQLite persistence, and live HTTPS SHA-256 verification (`org.fdroid.fdroid`, `13.61 s`) |
 | 7 | Download & APK Manager (Phase 04A/B) | Completed | Remediated `ff-poc-test.apk` DEX order (`111.75 s` 4-cycle gate), streaming `.apk`/`.apks`/`.xapk` inspector, OBB validation, atomic `adb install-multiple`, and honest GMS/ARM64 blocking (`phase04_split_xapk_obb_and_arm_block_e2e`) |
-| 8 | Gaming Center & Controls | Next (Phase 05) | Keyboard/mouse control profiles & `My Games` guest PM sync; Free Fire/MAX blocked pending legal ARM64 bridge + GMS |
-| 9 | Performance Engine | Core Implemented | `ff-performance` Win32 hardware tiering, GPU adapter probe, clamping, adaptive cadence |
+| 8 | Gaming Controls & Keymap Engine (Phase 05) | Completed | SQLite `control_profiles` + `control_bindings`, persistent `TCP_NODELAY` QMP `input-send-event` (`6.0–6.2 ms`), live `wm size`/`density`/`peak_refresh_rate`, fullscreen auto-apply, and interactive 16:9 Control Editor (`phase05_live_qmp_input_display_and_fullscreen_e2e`, `29.39 s`) |
+| 9 | My Games & Performance Engine | Next (Phase 06) | `My Games` live guest PM sync (`pm list packages`); `ff-performance` hardware tiering & clamping already implemented |
 | 10 | Optional Account System | In Progress | `ff-accounts` Guest mode + Windows DPAPI token protection; cloud sync API pending |
 | 11 | QA & Compatibility | Pending | End-to-end runtime, security, recovery, low-spec PC test matrix |
 | 12 | Production Release | Pending | Signed Windows installer, updater, runtime distribution |
