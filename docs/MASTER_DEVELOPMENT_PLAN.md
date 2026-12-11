@@ -70,8 +70,8 @@ Progression strictly obeys dependency gates: a dependent phase cannot begin unti
 | Phase | Name | Primary Gate Criteria | Current Status |
 |---|---|---|---|
 | **00** | **Codebase Audit & Baseline** | Full repo audit, empirical baseline metrics, 5 standards/matrix docs created, regression checks green | **Completed (2026-12-11)** |
-| **01** | **Android Runtime Foundation** | Pure 64-bit AOSP boots `sys.boot_completed=1` under WHPX with verified graphics backend (no silent TCG fallback), persistent `userdata`, ADB `device`, APK install/launch/uninstall, 3x restart & crash recovery | **In Progress (Blocked on non-goldfish graphics AOSP build)** |
-| **02** | **Gaming Dashboard** | Verified real START/STOP/RESTART controls, live boot/ADB/QMP status, display window + fullscreen, responsive UI, crash recovery | **Gated on Phase 01** |
+| **01** | **Android Runtime Foundation** | Pure 64-bit AOSP boots `sys.boot_completed=1` under WHPX with verified graphics backend (no silent TCG fallback), persistent `userdata`, ADB `device`, APK install/launch/uninstall, 3x restart & crash recovery | **Completed (2026-12-11 — Verified via `phase01_full_whpx_boot_apk_and_3cycle_recovery`)** |
+| **02** | **Gaming Dashboard** | Verified real START/STOP/RESTART controls, live boot/ADB/QMP status, display window + fullscreen, responsive UI, crash recovery | **Ready Next (Phase 01 Gate Passed)** |
 | **03** | **FF Store** | Authorized API/catalogue search, pagination, categories, cached artwork, live download progress, SHA-256 verification, retry/cancel | **Core Catalogue Ready; Download UI Gated on Phase 01/02** |
 | **04** | **Google Play & Free Fire** | Legitimate Play feasibility audit, Split APK (`.apks`/`.xapk`) support, ABI/signature/minSdk validation, Free Fire + Free Fire MAX compatibility evaluation & live test | **Gated on Phase 01–03** |
 | **05** | **Gaming Controls** | SQLite-persisted game-specific keyboard/mouse mappings, fullscreen/DPI/FPS settings, low-latency input dispatch | **Gated on Phase 01/02** |
