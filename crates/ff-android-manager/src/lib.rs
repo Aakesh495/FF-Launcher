@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use ff_core::{AppError, CoreResult};
 use ff_diagnostics::find_tool_path;
@@ -60,6 +61,15 @@ impl AdbBridge {
         Ok(Self {
             adb_path: resolve_adb_path()?,
             serial: format!("127.0.0.1:{host_port}"),
+        })
+    }
+
+    /// Connects an ADB bridge to a named local device serial such as `emulator-5574`.
+    pub fn discover_serial(serial: &str) -> CoreResult<Self> {
+        let valid = validate_serial(serial)?;
+        Ok(Self {
+            adb_path: resolve_adb_path()?,
+            serial: valid.to_string(),
         })
     }
 
@@ -150,6 +160,123 @@ impl AdbBridge {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
+    /// Queries whether Android `sys.boot_completed` equals `"1"`.
+    pub fn is_boot_completed(&self) -> CoreResult<bool> {
+        Ok(self.getprop("sys.boot_completed")? == "1")
+    }
+
+    /// Verifies an Android binder service (`package`, `activity`, etc.) is registered.
+    pub fn service_check(&self, service_name: &str) -> CoreResult<bool> {
+        let key = validate_prop_name(service_name)?;
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "service", "check", key])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb service check failed: {err}")))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        Ok(output.status.success() && stdout.contains(": found") && !stdout.contains("not found"))
+    }
+
+    /// Waits up to `timeout` for ADB `device`, `sys.boot_completed=1`, and `package`/`activity` services.
+    pub fn wait_for_boot_completed(&self, timeout: Duration) -> CoreResult<()> {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if let Ok(state) = self.device_state() {
+                if state == "device" {
+                    let booted = self.is_boot_completed().unwrap_or(false);
+                    if booted
+                        && self.service_check("package").unwrap_or(false)
+                        && self.service_check("activity").unwrap_or(false)
+                    {
+                        info!(serial = %self.serial, "Android guest boot completed and core services ready");
+                        return Ok(());
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(750));
+        }
+        Err(AppError::runtime(format!(
+            "timed out after {}s waiting for Android boot completion on {}",
+            timeout.as_secs(),
+            self.serial
+        )))
+    }
+
+    /// Queries the live `GLES:` renderer string reported by `dumpsys SurfaceFlinger`.
+    pub fn surface_flinger_gles(&self) -> CoreResult<Option<String>> {
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "dumpsys", "SurfaceFlinger"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb dumpsys SurfaceFlinger failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime("adb dumpsys SurfaceFlinger returned error"));
+        }
+        let gles = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .find(|ln| ln.trim_start().starts_with("GLES:"))
+            .map(|ln| ln.trim().to_string());
+        Ok(gles)
+    }
+
+    /// Queries the running process ID (`pidof`) for an Android package if active.
+    pub fn package_pid(&self, package_name: &str) -> CoreResult<Option<u32>> {
+        let pkg = validate_package_name(package_name)?;
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "pidof", pkg])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb pidof failed: {err}")))?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let pid = text
+            .split_whitespace()
+            .next()
+            .and_then(|tok| tok.parse::<u32>().ok());
+        Ok(pid)
+    }
+
+    pub fn force_stop_package(&self, package_name: &str) -> CoreResult<()> {
+        let pkg = validate_package_name(package_name)?;
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "am", "force-stop", pkg])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb force-stop failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb force-stop error: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Flushes dirty guest filesystem buffers cleanly to virtual block storage.
+    pub fn sync_storage(&self) -> CoreResult<()> {
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "sync"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb sync failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb sync error: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Requests a clean Android OS power-off (`reboot -p`) so `/data` unmounts cleanly.
+    pub fn graceful_poweroff(&self) -> CoreResult<()> {
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "reboot", "-p"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb reboot -p failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb reboot -p error: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
+
     pub fn list_packages(&self) -> CoreResult<Vec<String>> {
         let output = Command::new(&self.adb_path)
             .args(["-s", &self.serial, "shell", "pm", "list", "packages"])
@@ -192,11 +319,13 @@ impl AdbBridge {
             .output()
             .map_err(|err| AppError::runtime(format!("adb install failed: {err}")))?;
 
-        if !output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !output.status.success() || !stdout.contains("Success") {
             return Err(AppError::runtime(format!(
                 "adb install error: {}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
+                stdout.trim(),
+                stderr.trim()
             )));
         }
         Ok(())
@@ -219,10 +348,16 @@ impl AdbBridge {
             .output()
             .map_err(|err| AppError::runtime(format!("adb launch failed: {err}")))?;
 
-        if !output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !output.status.success()
+            || stdout.contains("No activities found")
+            || stdout.contains("monkey aborted")
+        {
             return Err(AppError::runtime(format!(
-                "adb launch error: {}",
-                String::from_utf8_lossy(&output.stderr)
+                "adb launch error: {}{}",
+                stdout.trim(),
+                stderr.trim()
             )));
         }
         Ok(())
@@ -235,15 +370,29 @@ impl AdbBridge {
             .args(["-s", &self.serial, "uninstall", pkg])
             .output()
             .map_err(|err| AppError::runtime(format!("adb uninstall failed: {err}")))?;
-        if !output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !output.status.success() || !stdout.contains("Success") {
             return Err(AppError::runtime(format!(
                 "adb uninstall error: {}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
+                stdout.trim(),
+                stderr.trim()
             )));
         }
         Ok(())
     }
+}
+
+fn validate_serial(serial: &str) -> CoreResult<&str> {
+    if serial.is_empty()
+        || serial.len() > 64
+        || !serial
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '_' | '-'))
+    {
+        return Err(AppError::validation("invalid ADB serial format"));
+    }
+    Ok(serial)
 }
 
 fn validate_prop_name(prop_name: &str) -> CoreResult<&str> {
@@ -297,13 +446,17 @@ mod tests {
     }
 
     #[test]
-    fn validates_prop_keys_and_parses_device_states() {
+    fn validates_prop_keys_serials_and_parses_device_states() {
         assert!(validate_prop_name("ro.product.cpu.abi").is_ok());
         assert!(validate_prop_name("sys.boot_completed;id").is_err());
+        assert!(validate_serial("emulator-5574").is_ok());
+        assert!(validate_serial("127.0.0.1:5555").is_ok());
+        assert!(validate_serial("emulator;whoami").is_err());
 
-        let sample = "List of devices attached\n127.0.0.1:5555\tdevice\n127.0.0.1:5557\toffline\n";
+        let sample = "List of devices attached\n127.0.0.1:5555\tdevice\n127.0.0.1:5557\toffline\nemulator-5574\tdevice\n";
         assert_eq!(parse_device_state(sample, "127.0.0.1:5555"), "device");
         assert_eq!(parse_device_state(sample, "127.0.0.1:5557"), "offline");
+        assert_eq!(parse_device_state(sample, "emulator-5574"), "device");
         assert_eq!(parse_device_state(sample, "127.0.0.1:5559"), "disconnected");
     }
 

@@ -210,15 +210,15 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
         },
         PhaseRoadmapItem {
             phase: 4,
-            name: "Android Runtime PoC".to_string(),
-            status: "in_progress",
-            summary: "QEMU+WHPX+QMP+SLIRP+ADB host connect (`device`), TCG sys.boot_completed=1, APK inspection/push/session stream, and VM stability/recovery verified; WHPX pure-64-bit AOSP build & live pm commit remain open.".to_string(),
+            name: "Android Runtime PoC (Phase 01 Foundation)".to_string(),
+            status: "completed",
+            summary: "Pure 64-bit AOSP 14 boots to sys.boot_completed=1 (~22.8–29.2s) under WHPX + hardware gfxstream (AMD Radeon ES 3.1 / Vulkan 1.3), QMP, ADB device, live PoC APK install/launch/uninstall, and 3-cycle restart/crash recovery verified.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 5,
-            name: "FF Runtime Engine".to_string(),
-            status: "pending",
-            summary: "ff-vm-manager & ff-android-manager ready; awaits pure 64-bit AOSP x86_64 image.".to_string(),
+            name: "FF Runtime Engine & Dashboard (Phase 02)".to_string(),
+            status: "in_progress",
+            summary: "ff-vm-manager & ff-android-manager complete; next phase wires START/STOP/RESTART controls, display window, and boot progress to Tauri IPC.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 6,

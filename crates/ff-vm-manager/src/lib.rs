@@ -397,6 +397,188 @@ pub fn allocate_ephemeral_port() -> CoreResult<u16> {
     Ok(port)
 }
 
+pub fn resolve_emulator_path() -> CoreResult<PathBuf> {
+    find_tool_path(
+        "emulator.exe",
+        &[r"D:\Aakesh\Tools\android-emulator\emulator\emulator.exe"],
+    )
+    .ok_or_else(|| AppError::runtime("AOSP emulator.exe was not found on host"))
+}
+
+/// Configuration for booting a pure 64-bit AOSP runtime via the WHPX + `gfxstream`
+/// QEMU backend (`emulator.exe -accel on -gpu host`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GfxstreamLaunchConfig {
+    pub avd_name: String,
+    pub runtime_root: PathBuf,
+    pub sysdir: PathBuf,
+    pub avd_home: PathBuf,
+    pub vcpu_count: u8,
+    pub memory_mb: u32,
+    pub width: u32,
+    pub height: u32,
+    pub dpi: u16,
+    pub graphics_backend: GraphicsBackend,
+    pub console_port: u16,
+    pub qmp_port: u16,
+    pub headless: bool,
+    pub enable_audio: bool,
+}
+
+impl GfxstreamLaunchConfig {
+    /// Constructs a validated default configuration pointing to `<runtimes_dir>/android-14-x86_64`.
+    pub fn for_android14(runtimes_dir: &Path, qmp_port: u16) -> Self {
+        let runtime_root = runtimes_dir.join("android-14-x86_64");
+        Self {
+            avd_name: "ff_a14_x86_64".to_string(),
+            sysdir: runtime_root.join("x86_64"),
+            avd_home: runtime_root.join("avd"),
+            runtime_root,
+            vcpu_count: 4,
+            memory_mb: 3072,
+            width: 1280,
+            height: 720,
+            dpi: 240,
+            graphics_backend: GraphicsBackend::Auto,
+            console_port: 5574,
+            qmp_port,
+            headless: true,
+            enable_audio: false,
+        }
+    }
+
+    pub fn adb_serial(&self) -> String {
+        format!("emulator-{}", self.console_port)
+    }
+
+    pub fn validate(&self) -> CoreResult<()> {
+        validate_safe_segment(&self.avd_name)?;
+        if self.vcpu_count == 0 || self.vcpu_count > 32 {
+            return Err(AppError::validation("vcpu_count must be between 1 and 32"));
+        }
+        if self.memory_mb < 512 {
+            return Err(AppError::validation("memory_mb must be at least 512 MB"));
+        }
+        if self.width < 320 || self.height < 320 || self.dpi < 120 {
+            return Err(AppError::validation("display resolution or DPI below minimum threshold"));
+        }
+        if self.console_port < 5554 || self.console_port > 5584 || self.console_port % 2 != 0 {
+            return Err(AppError::validation("console_port must be an even port in 5554..=5584"));
+        }
+        if self.qmp_port == 0 {
+            return Err(AppError::validation("qmp_port must be non-zero"));
+        }
+        for required in ["kernel-ranchu", "ramdisk.img", "system.img", "vendor.img"] {
+            validate_non_empty_binary(&self.sysdir.join(required), required)?;
+        }
+        Ok(())
+    }
+}
+
+/// Ensures the FF Launcher self-contained AVD descriptor (`<avd_home>/<avd_name>.ini` and
+/// `.avd/config.ini`) exists without wiping an existing persistent `userdata-qemu.img`.
+pub fn ensure_aosp_avd_config(cfg: &GfxstreamLaunchConfig) -> CoreResult<PathBuf> {
+    cfg.validate()?;
+    let avd_dir = cfg.avd_home.join(format!("{}.avd", cfg.avd_name));
+    let avd_ini = cfg.avd_home.join(format!("{}.ini", cfg.avd_name));
+    std::fs::create_dir_all(&avd_dir).map_err(|err| {
+        AppError::filesystem(format!("failed creating AVD dir {}: {err}", avd_dir.display()))
+    })?;
+
+    let ini_content = format!(
+        "avd.ini.encoding=UTF-8\npath={}\npath.rel=avd\\{}.avd\ntarget=android-34\n",
+        avd_dir.display(),
+        cfg.avd_name
+    );
+    std::fs::write(&avd_ini, ini_content)
+        .map_err(|err| AppError::filesystem(format!("failed writing AVD ini: {err}")))?;
+
+    let gpu_mode = map_gfxstream_gpu_mode(cfg.graphics_backend);
+    let sysdir_str = cfg.sysdir.display().to_string();
+    let config_content = format!(
+        "AvdId={avd}\n\
+         abi.type=x86_64\n\
+         avd.ini.displayname=FF AOSP 14 x86_64\n\
+         disk.dataPartition.size=2048M\n\
+         fastboot.forceColdBoot=yes\n\
+         hw.arc=false\n\
+         hw.battery=yes\n\
+         hw.camera.back=none\n\
+         hw.camera.front=none\n\
+         hw.cpu.arch=x86_64\n\
+         hw.cpu.ncore={vcpus}\n\
+         hw.dPad=no\n\
+         hw.device.name=ff_virt_phone\n\
+         hw.gpu.enabled=yes\n\
+         hw.gpu.mode={gpu_mode}\n\
+         hw.initialOrientation=landscape\n\
+         hw.keyboard=yes\n\
+         hw.lcd.density={dpi}\n\
+         hw.lcd.height={height}\n\
+         hw.lcd.width={width}\n\
+         hw.mainKeys=no\n\
+         hw.ramSize={ram}\n\
+         hw.sdCard=no\n\
+         image.sysdir.1={sysdir}\\\n\
+         runtime.network.latency=none\n\
+         runtime.network.speed=full\n\
+         showDeviceFrame=no\n\
+         vm.heapSize=256\n",
+        avd = cfg.avd_name,
+        vcpus = cfg.vcpu_count,
+        dpi = cfg.dpi,
+        height = cfg.height,
+        width = cfg.width,
+        ram = cfg.memory_mb,
+        sysdir = sysdir_str.trim_end_matches(['\\', '/']),
+    );
+    let config_path = avd_dir.join("config.ini");
+    std::fs::write(&config_path, config_content)
+        .map_err(|err| AppError::filesystem(format!("failed writing AVD config.ini: {err}")))?;
+    Ok(config_path)
+}
+
+fn map_gfxstream_gpu_mode(backend: GraphicsBackend) -> &'static str {
+    match backend {
+        // Explicit `host` uses physical GPU Vulkan/GLES via gfxstream; avoid `-gpu auto`
+        // because on AMD Radeon Windows systems it silently falls back to SwiftShader.
+        GraphicsBackend::Auto | GraphicsBackend::Vulkan | GraphicsBackend::Direct3D11Angle => "host",
+        GraphicsBackend::SwiftShaderFallback => "swiftshader",
+    }
+}
+
+/// Builds shell-free WHPX + gfxstream emulator arguments (never uses software TCG).
+pub fn build_emulator_args(cfg: &GfxstreamLaunchConfig) -> CoreResult<Vec<String>> {
+    cfg.validate()?;
+    let gpu_mode = map_gfxstream_gpu_mode(cfg.graphics_backend);
+    let mut args = vec![
+        "-avd".to_string(),
+        cfg.avd_name.clone(),
+        "-port".to_string(),
+        cfg.console_port.to_string(),
+        "-accel".to_string(),
+        "on".to_string(),
+        "-gpu".to_string(),
+        gpu_mode.to_string(),
+        "-no-metrics".to_string(),
+        "-no-snapshot".to_string(),
+        "-no-boot-anim".to_string(),
+    ];
+    if cfg.headless {
+        args.push("-no-window".to_string());
+    }
+    if !cfg.enable_audio {
+        args.push("-no-audio".to_string());
+    }
+    args.extend([
+        "-qemu".to_string(),
+        "-qmp".to_string(),
+        format!("tcp:127.0.0.1:{},server=on,wait=off", cfg.qmp_port),
+    ]);
+    Ok(args)
+}
+
 pub fn resolve_qemu_system_path() -> CoreResult<PathBuf> {
     find_tool_path(
         "qemu-system-x86_64.exe",
@@ -625,7 +807,10 @@ impl QmpClient {
 
 struct RunningVm {
     child: Child,
-    config: QemuLaunchConfig,
+    instance_id: String,
+    qmp_port: u16,
+    adb_serial: String,
+    graceful_stop_timeout: Duration,
 }
 
 pub struct QemuWhpxSupervisor {
@@ -659,25 +844,29 @@ impl QemuWhpxSupervisor {
         self.last_error.lock().ok().and_then(|g| g.clone())
     }
 
-    pub fn start(&self, cfg: QemuLaunchConfig) -> CoreResult<()> {
-        let mut guard = self
-            .active
+    pub fn active_adb_serial(&self) -> Option<String> {
+        self.active
             .lock()
-            .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
+            .ok()
+            .and_then(|g| g.as_ref().map(|vm| vm.adb_serial.clone()))
+    }
+
+    fn check_not_running_or_reclaim(guard: &mut Option<RunningVm>) -> CoreResult<()> {
         if let Some(vm) = guard.as_mut() {
             match vm.child.try_wait() {
                 Ok(None) => {
                     return Err(AppError::runtime("a runtime VM instance is already running"));
                 }
                 Ok(Some(status)) => {
-                    let exited_vm = guard.take().expect("just checked Some");
-                    let stderr_tail = drain_child_stderr(exited_vm.child);
-                    warn!(
-                        instance_id = %exited_vm.config.instance_id,
-                        status = %status,
-                        stderr = %stderr_tail,
-                        "reclaiming crashed QEMU child before restart"
-                    );
+                    if let Some(exited_vm) = guard.take() {
+                        let stderr_tail = drain_child_stderr(exited_vm.child);
+                        warn!(
+                            instance_id = %exited_vm.instance_id,
+                            status = %status,
+                            stderr = %stderr_tail,
+                            "reclaiming crashed VM child before restart"
+                        );
+                    }
                 }
                 Err(err) => {
                     warn!("failed polling stale VM state before start: {err}");
@@ -685,6 +874,15 @@ impl QemuWhpxSupervisor {
                 }
             }
         }
+        Ok(())
+    }
+
+    pub fn start(&self, cfg: QemuLaunchConfig) -> CoreResult<()> {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
+        Self::check_not_running_or_reclaim(&mut guard)?;
 
         let qemu_exe = resolve_qemu_system_path()?;
         let args = build_qemu_args(&cfg)?;
@@ -707,7 +905,58 @@ impl QemuWhpxSupervisor {
         if let Ok(mut err_guard) = self.last_error.lock() {
             *err_guard = None;
         }
-        *guard = Some(RunningVm { child, config: cfg });
+        let adb_serial = format!("127.0.0.1:{}", cfg.adb_host_port);
+        *guard = Some(RunningVm {
+            child,
+            instance_id: cfg.instance_id,
+            qmp_port: cfg.qmp_port,
+            adb_serial,
+            graceful_stop_timeout: Duration::from_secs(3),
+        });
+        Ok(())
+    }
+
+    /// Launches the pure 64-bit AOSP image using WHPX + `gfxstream` host GPU acceleration.
+    pub fn start_gfxstream(&self, cfg: GfxstreamLaunchConfig) -> CoreResult<()> {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
+        Self::check_not_running_or_reclaim(&mut guard)?;
+
+        let emu_exe = resolve_emulator_path()?;
+        ensure_aosp_avd_config(&cfg)?;
+        let args = build_emulator_args(&cfg)?;
+        let adb_serial = cfg.adb_serial();
+
+        info!(
+            avd = %cfg.avd_name,
+            qmp_port = cfg.qmp_port,
+            adb_serial = %adb_serial,
+            gpu_mode = %map_gfxstream_gpu_mode(cfg.graphics_backend),
+            "starting WHPX + gfxstream AOSP runtime process"
+        );
+
+        let child = Command::new(emu_exe)
+            .args(&args)
+            .env("ANDROID_AVD_HOME", &cfg.avd_home)
+            .env("ANDROID_EMULATOR_HOME", &cfg.runtime_root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|err| AppError::runtime(format!("failed to spawn AOSP emulator: {err}")))?;
+
+        if let Ok(mut err_guard) = self.last_error.lock() {
+            *err_guard = None;
+        }
+        *guard = Some(RunningVm {
+            child,
+            instance_id: cfg.avd_name,
+            qmp_port: cfg.qmp_port,
+            adb_serial,
+            graceful_stop_timeout: Duration::from_secs(12),
+        });
         Ok(())
     }
 
@@ -717,8 +966,14 @@ impl QemuWhpxSupervisor {
         self.start(cfg)
     }
 
-    /// Forcefully terminates the active QEMU child process to test or recover from
-    /// an ungraceful VM crash without performing QMP `quit`.
+    pub fn restart_gfxstream(&self, cfg: GfxstreamLaunchConfig) -> CoreResult<()> {
+        info!(avd = %cfg.avd_name, "restarting WHPX + gfxstream runtime instance");
+        self.stop()?;
+        self.start_gfxstream(cfg)
+    }
+
+    /// Forcefully terminates the active VM process tree (`taskkill /F /T` on Windows)
+    /// to test or recover from an abrupt VM crash without QMP `quit`.
     pub fn terminate_active_child_for_recovery(&self) -> CoreResult<()> {
         let mut guard = self
             .active
@@ -727,9 +982,14 @@ impl QemuWhpxSupervisor {
         let Some(vm) = guard.as_mut() else {
             return Err(AppError::runtime("no active VM instance to terminate"));
         };
-        vm.child
-            .kill()
-            .map_err(|err| AppError::runtime(format!("failed to kill QEMU process: {err}")))?;
+        let pid = vm.child.id();
+        #[cfg(windows)]
+        {
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &pid.to_string()])
+                .output();
+        }
+        let _ = vm.child.kill();
         let _ = vm.child.wait();
         Ok(())
     }
@@ -744,23 +1004,25 @@ impl QemuWhpxSupervisor {
                 .as_mut()
                 .ok_or_else(|| AppError::runtime("no active VM instance"))?;
             if let Ok(Some(exit)) = vm.child.try_wait() {
-                let exited_vm = guard.take().expect("just checked as_mut");
-                let stderr_tail = drain_child_stderr(exited_vm.child);
-                let msg = if stderr_tail.is_empty() {
-                    format!("QEMU exited prematurely with status {exit}")
-                } else {
-                    format!("QEMU exited prematurely with status {exit}: {stderr_tail}")
-                };
-                error!(instance_id = %exited_vm.config.instance_id, "{msg}");
-                if let Ok(mut err_guard) = self.last_error.lock() {
-                    *err_guard = Some(msg.clone());
+                if let Some(exited_vm) = guard.take() {
+                    let stderr_tail = drain_child_stderr(exited_vm.child);
+                    let msg = if stderr_tail.is_empty() {
+                        format!("VM exited prematurely with status {exit}")
+                    } else {
+                        format!("VM exited prematurely with status {exit}: {stderr_tail}")
+                    };
+                    error!(instance_id = %exited_vm.instance_id, "{msg}");
+                    if let Ok(mut err_guard) = self.last_error.lock() {
+                        *err_guard = Some(msg.clone());
+                    }
+                    return Err(AppError::runtime(msg));
                 }
-                return Err(AppError::runtime(msg));
+                return Err(AppError::runtime(format!("VM exited prematurely with status {exit}")));
             }
-            vm.config.qmp_port
+            vm.qmp_port
         };
 
-        let mut qmp = QmpClient::connect_with_retry(port, Duration::from_secs(5))?;
+        let mut qmp = QmpClient::connect_with_retry(port, Duration::from_secs(8))?;
         qmp.query_status()
     }
 
@@ -776,14 +1038,34 @@ impl QemuWhpxSupervisor {
             return Ok(());
         };
 
-        if let Ok(mut qmp) = QmpClient::connect_with_retry(vm.config.qmp_port, Duration::from_secs(2))
-        {
+        if vm.adb_serial.starts_with("emulator-") {
+            if let Some(adb_exe) =
+                find_tool_path("adb.exe", &[r"D:\Aakesh\Tools\platform-tools\adb.exe"])
+            {
+                let _ = Command::new(&adb_exe)
+                    .args(["-s", &vm.adb_serial, "shell", "sync"])
+                    .output();
+                let _ = Command::new(&adb_exe)
+                    .args(["-s", &vm.adb_serial, "shell", "reboot", "-p"])
+                    .output();
+                let poweroff_deadline = Instant::now() + Duration::from_secs(6);
+                while Instant::now() < poweroff_deadline {
+                    if let Ok(Some(_)) = vm.child.try_wait() {
+                        info!(instance_id = %vm.instance_id, "WHPX runtime powered off cleanly via guest shutdown");
+                        return Ok(());
+                    }
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        }
+
+        if let Ok(mut qmp) = QmpClient::connect_with_retry(vm.qmp_port, Duration::from_secs(2)) {
             if let Err(err) = qmp.quit() {
                 warn!("QMP quit failed, falling back to terminate: {err}");
             }
         }
 
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + vm.graceful_stop_timeout;
         loop {
             match vm.child.try_wait() {
                 Ok(Some(_)) => break,
@@ -791,6 +1073,13 @@ impl QemuWhpxSupervisor {
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 _ => {
+                    #[cfg(windows)]
+                    {
+                        let pid = vm.child.id();
+                        let _ = Command::new("taskkill")
+                            .args(["/F", "/T", "/PID", &pid.to_string()])
+                            .output();
+                    }
                     let _ = vm.child.kill();
                     let _ = vm.child.wait();
                     break;
@@ -798,7 +1087,7 @@ impl QemuWhpxSupervisor {
             }
         }
 
-        info!(instance_id = %vm.config.instance_id, "QEMU WHPX runtime stopped");
+        info!(instance_id = %vm.instance_id, "WHPX runtime stopped");
         Ok(())
     }
 
@@ -812,12 +1101,13 @@ impl QemuWhpxSupervisor {
             match vm.child.try_wait() {
                 Ok(None) => RuntimeLifecycleState::Running,
                 Ok(Some(status)) => {
-                    let exited_vm = guard.take().expect("just checked as_mut");
-                    let stderr_tail = drain_child_stderr(exited_vm.child);
-                    let msg = format!("QEMU exited unexpectedly ({status}): {stderr_tail}");
-                    warn!(instance_id = %exited_vm.config.instance_id, "{msg}");
-                    if let Ok(mut err_guard) = self.last_error.lock() {
-                        *err_guard = Some(msg);
+                    if let Some(exited_vm) = guard.take() {
+                        let stderr_tail = drain_child_stderr(exited_vm.child);
+                        let msg = format!("VM exited unexpectedly ({status}): {stderr_tail}");
+                        warn!(instance_id = %exited_vm.instance_id, "{msg}");
+                        if let Ok(mut err_guard) = self.last_error.lock() {
+                            *err_guard = Some(msg);
+                        }
                     }
                     RuntimeLifecycleState::Error
                 }
@@ -852,7 +1142,7 @@ impl RuntimeBackend for QemuWhpxSupervisor {
         let qemu_ready = resolve_qemu_system_path().is_ok();
         let state = self.lifecycle_state();
         let summary = match (qemu_ready, self.image_installed) {
-            (true, true) => "QEMU WHPX supervisor and AOSP image ready.".to_string(),
+            (true, true) => "WHPX QEMU + AOSP gfxstream hardware runtime ready.".to_string(),
             (true, false) => "QEMU 10.2 WHPX supervisor verified; AOSP system image provisioning pending.".to_string(),
             (false, _) => "QEMU binary not found on host.".to_string(),
         };
@@ -860,10 +1150,10 @@ impl RuntimeBackend for QemuWhpxSupervisor {
         Ok(RuntimeOverview {
             runtime_id: "ff-aosp-x86_64".to_string(),
             runtime_name: "FF Android Runtime".to_string(),
-            runtime_version: "0.2.0-poc".to_string(),
-            target_android_version: "Android 14 (AOSP x86_64 target)".to_string(),
+            runtime_version: "0.3.0-whpx-gfxstream".to_string(),
+            target_android_version: "Android 14 (AOSP x86_64 pure 64-bit)".to_string(),
             target_abi: "x86_64".to_string(),
-            backend_kind: "qemu-whpx".to_string(),
+            backend_kind: "qemu-whpx-gfxstream".to_string(),
             graphics_backend: GraphicsBackend::Auto,
             lifecycle_state: state,
             image_installed: self.image_installed,
@@ -1083,5 +1373,43 @@ mod tests {
 
         supervisor.stop().expect("final stop");
         assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Stopped);
+    }
+
+    #[test]
+    fn builds_safe_gfxstream_whpx_args_and_prevents_silent_tcg() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ff_gfx_{nonce}"));
+        let sysdir = root.join("x86_64");
+        fs::create_dir_all(&sysdir).unwrap();
+        for f in ["kernel-ranchu", "ramdisk.img", "system.img", "vendor.img"] {
+            fs::write(sysdir.join(f), vec![1u8; 1024]).unwrap();
+        }
+
+        let mut cfg = GfxstreamLaunchConfig::for_android14(&root, 4455);
+        cfg.runtime_root = root.clone();
+        cfg.sysdir = sysdir;
+        cfg.avd_home = root.join("avd");
+        cfg.graphics_backend = GraphicsBackend::Auto;
+
+        let ini = ensure_aosp_avd_config(&cfg).expect("avd config writes");
+        assert!(ini.is_file());
+
+        let args = build_emulator_args(&cfg).expect("gfxstream args build");
+        assert!(args.windows(2).any(|w| w == ["-accel", "on"]));
+        assert!(!args.windows(2).any(|w| w == ["-accel", "off"]));
+        assert!(args.windows(2).any(|w| w == ["-gpu", "host"]));
+        assert!(args.iter().any(|a| a.contains("127.0.0.1:4455")));
+
+        cfg.graphics_backend = GraphicsBackend::SwiftShaderFallback;
+        let sw_args = build_emulator_args(&cfg).expect("swiftshader args build");
+        assert!(sw_args.windows(2).any(|w| w == ["-gpu", "swiftshader"]));
+
+        cfg.console_port = 5555; // odd port must be rejected
+        assert!(cfg.validate().is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
