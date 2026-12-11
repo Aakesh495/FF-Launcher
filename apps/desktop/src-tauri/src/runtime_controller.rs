@@ -6,7 +6,7 @@ use ff_android_manager::AdbBridge;
 use ff_core::{AppError, AppPaths, CoreResult};
 use ff_database::Database;
 use ff_diagnostics::{collect_host_diagnostics, VirtualizationSupport};
-use ff_performance::assess_hardware;
+use ff_performance::assess_hardware_with_override;
 use ff_runtime_api::{RuntimeBackend, RuntimeLifecycleState};
 use ff_vm_manager::{
     allocate_ephemeral_port, has_provisioned_x86_64_runtime, resolve_emulator_path,
@@ -449,7 +449,13 @@ impl RuntimeCoordinator {
 
         let settings = db.get_app_settings()?;
         let active_ctrl = db.get_active_control_profile().ok();
-        let hw = assess_hardware(&paths.data_dir, settings.active_performance_profile)?;
+        let hw = assess_hardware_with_override(
+            &paths.data_dir,
+            settings.active_performance_profile,
+            Some(settings.custom_vcpu_count),
+            Some(settings.custom_memory_mb),
+            Some(settings.custom_fps_cap),
+        )?;
         if let Some(free_mb) = hw.free_storage_mb {
             if free_mb < 512 {
                 return Err(AppError::filesystem(format!(

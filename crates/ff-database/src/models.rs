@@ -19,6 +19,9 @@ pub struct AppSettingsRecord {
     pub preferred_graphics_backend: GraphicsBackend,
     pub reduce_ui_animations: bool,
     pub adaptive_monitoring_enabled: bool,
+    pub custom_vcpu_count: u8,
+    pub custom_memory_mb: u32,
+    pub custom_fps_cap: u16,
     pub updated_at: String,
 }
 
@@ -29,6 +32,12 @@ pub struct UpdateAppSettingsInput {
     pub preferred_graphics_backend: GraphicsBackend,
     pub reduce_ui_animations: bool,
     pub adaptive_monitoring_enabled: bool,
+    #[serde(default)]
+    pub custom_vcpu_count: Option<u8>,
+    #[serde(default)]
+    pub custom_memory_mb: Option<u32>,
+    #[serde(default)]
+    pub custom_fps_cap: Option<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,14 +211,16 @@ pub fn performance_profile_to_str(profile: PerformanceProfile) -> &'static str {
         PerformanceProfile::Potato => "potato",
         PerformanceProfile::Balanced => "balanced",
         PerformanceProfile::Performance => "performance",
+        PerformanceProfile::Custom => "custom",
     }
 }
 
 pub fn parse_performance_profile(value: &str) -> Option<PerformanceProfile> {
     match value {
-        "potato" => Some(PerformanceProfile::Potato),
+        "potato" | "low_resource" => Some(PerformanceProfile::Potato),
         "balanced" => Some(PerformanceProfile::Balanced),
         "performance" => Some(PerformanceProfile::Performance),
+        "custom" => Some(PerformanceProfile::Custom),
         _ => None,
     }
 }

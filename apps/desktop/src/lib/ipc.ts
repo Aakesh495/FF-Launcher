@@ -14,7 +14,9 @@ import {
   type HardwareAssessmentDto,
   type HostDiagnosticsDto,
   type InputDispatchResultDto,
+  type LiveTelemetrySnapshotDto,
   type LocalProfileDto,
+  type MonitoringMode,
   type MyGamesSnapshotDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
@@ -241,6 +243,17 @@ export async function fetchHardwareAssessment(): Promise<HardwareAssessmentDto |
     return null;
   }
   return invoke<HardwareAssessmentDto>(IPC_COMMANDS.GET_HARDWARE_ASSESSMENT);
+}
+
+export async function fetchLiveTelemetry(
+  mode?: MonitoringMode
+): Promise<LiveTelemetrySnapshotDto | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<LiveTelemetrySnapshotDto>(IPC_COMMANDS.GET_LIVE_TELEMETRY, {
+    mode: mode ?? null,
+  });
 }
 
 export async function fetchRuntimeSessionStatus(): Promise<RuntimeSessionStatusDto | null> {

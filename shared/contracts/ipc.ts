@@ -17,7 +17,11 @@ export type RuntimeLifecycleState =
   | "stopping"
   | "error";
 
-export type PerformanceProfile = "potato" | "balanced" | "performance";
+export type PerformanceProfile =
+  | "potato"
+  | "balanced"
+  | "performance"
+  | "custom";
 
 export type GraphicsBackend =
   | "auto"
@@ -90,6 +94,9 @@ export interface AppSettingsDto {
   preferredGraphicsBackend: GraphicsBackend;
   reduceUiAnimations: boolean;
   adaptiveMonitoringEnabled: boolean;
+  customVcpuCount?: number;
+  customMemoryMb?: number;
+  customFpsCap?: number;
   updatedAt: string;
 }
 
@@ -98,6 +105,9 @@ export interface UpdateAppSettingsInputDto {
   preferredGraphicsBackend: GraphicsBackend;
   reduceUiAnimations: boolean;
   adaptiveMonitoringEnabled: boolean;
+  customVcpuCount?: number;
+  customMemoryMb?: number;
+  customFpsCap?: number;
 }
 
 export interface DiagnosticEventDto {
@@ -222,6 +232,31 @@ export interface VmResourceSpecDto {
   fpsCap: number;
   storageQuotaMb: number;
   graphicsBackend: GraphicsBackend;
+}
+
+export type MonitoringMode = "active" | "background" | "idle";
+
+export interface LiveTelemetrySnapshotDto {
+  monitoringMode: MonitoringMode;
+  samplingIntervalMs: number | null;
+  hostCpuUsagePercent: number | null;
+  hostMemoryUsedMb: number | null;
+  hostMemoryTotalMb: number | null;
+  hostMemoryPercent: number | null;
+  gpuAdapters: string[];
+  gpuUsagePercent: number | null;
+  gpuMemoryMb: number | null;
+  cpuTempCelsius: number | null;
+  thermalThrottlingStatus: string;
+  acPowerOnline: boolean | null;
+  batteryPercent: number | null;
+  freeStorageMb: number | null;
+  launcherMemoryMb: number | null;
+  runtimePid: number | null;
+  runtimeCpuPercent: number | null;
+  runtimeWorkingSetMb: number | null;
+  runtimePrivateCommitMb: number | null;
+  sensorNotes: string[];
 }
 
 export interface HardwareAssessmentDto {
@@ -428,4 +463,5 @@ export const IPC_COMMANDS = {
   UNINSTALL_INSTALLED_GAME: "uninstall_installed_game",
   UPDATE_INSTALLED_GAME: "update_installed_game",
   GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
+  GET_LIVE_TELEMETRY: "get_live_telemetry",
 } as const;

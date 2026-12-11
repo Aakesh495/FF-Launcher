@@ -222,7 +222,12 @@ export function App() {
           />
         );
       case "performance":
-        return <PerformanceView snapshot={snapshot} />;
+        return (
+          <PerformanceView
+            snapshot={snapshot}
+            onSaveSettings={handleSaveSettings}
+          />
+        );
       case "settings":
         return (
           <SettingsView

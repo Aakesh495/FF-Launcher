@@ -14,6 +14,7 @@ pub enum PerformanceProfile {
     Potato,
     Balanced,
     Performance,
+    Custom,
 }
 
 impl Default for PerformanceProfile {

@@ -115,7 +115,8 @@ impl Database {
         let conn = self.lock_conn()?;
         conn.query_row(
             "SELECT profile_id, active_performance_profile, preferred_graphics_backend,
-                    reduce_ui_animations, adaptive_monitoring_enabled, updated_at
+                    reduce_ui_animations, adaptive_monitoring_enabled,
+                    custom_vcpu_count, custom_memory_mb, custom_fps_cap, updated_at
              FROM app_settings WHERE profile_id = ?1",
             [DEFAULT_GUEST_PROFILE_ID],
             |row| {
@@ -123,19 +124,35 @@ impl Database {
                 let graphics_str: String = row.get(2)?;
                 let reduce_anim: i64 = row.get(3)?;
                 let adaptive_mon: i64 = row.get(4)?;
+                let custom_vcpu: u8 = row.get(5)?;
+                let custom_mem: u32 = row.get(6)?;
+                let custom_fps: u16 = row.get(7)?;
                 Ok((
                     row.get::<_, String>(0)?,
                     profile_str,
                     graphics_str,
                     reduce_anim == 1,
                     adaptive_mon == 1,
-                    row.get::<_, String>(5)?,
+                    custom_vcpu,
+                    custom_mem,
+                    custom_fps,
+                    row.get::<_, String>(8)?,
                 ))
             },
         )
         .map_err(map_db_err)
         .and_then(
-            |(profile_id, profile_str, graphics_str, reduce_ui_animations, adaptive_monitoring_enabled, updated_at)| {
+            |(
+                profile_id,
+                profile_str,
+                graphics_str,
+                reduce_ui_animations,
+                adaptive_monitoring_enabled,
+                custom_vcpu_count,
+                custom_memory_mb,
+                custom_fps_cap,
+                updated_at,
+            )| {
                 let active_performance_profile = parse_performance_profile(&profile_str)
                     .ok_or_else(|| AppError::Internal {
                         message: format!("invalid stored performance profile: {profile_str}"),
@@ -150,6 +167,9 @@ impl Database {
                     preferred_graphics_backend,
                     reduce_ui_animations,
                     adaptive_monitoring_enabled,
+                    custom_vcpu_count,
+                    custom_memory_mb,
+                    custom_fps_cap,
                     updated_at,
                 })
             },
@@ -157,6 +177,21 @@ impl Database {
     }
 
     pub fn update_app_settings(&self, input: &UpdateAppSettingsInput) -> CoreResult<AppSettingsRecord> {
+        let current = self.get_app_settings()?;
+        let custom_vcpu = input.custom_vcpu_count.unwrap_or(current.custom_vcpu_count);
+        let custom_mem = input.custom_memory_mb.unwrap_or(current.custom_memory_mb);
+        let custom_fps = input.custom_fps_cap.unwrap_or(current.custom_fps_cap);
+
+        if !(1..=32).contains(&custom_vcpu) {
+            return Err(AppError::validation("customVcpuCount must be between 1 and 32"));
+        }
+        if !(512..=32768).contains(&custom_mem) {
+            return Err(AppError::validation("customMemoryMb must be between 512 and 32768"));
+        }
+        if !(15..=144).contains(&custom_fps) {
+            return Err(AppError::validation("customFpsCap must be between 15 and 144"));
+        }
+
         let profile_str = performance_profile_to_str(input.active_performance_profile);
         let graphics_str = graphics_backend_to_str(input.preferred_graphics_backend);
         let reduce_int = if input.reduce_ui_animations { 1 } else { 0 };
@@ -171,13 +206,19 @@ impl Database {
                  preferred_graphics_backend = ?2,
                  reduce_ui_animations = ?3,
                  adaptive_monitoring_enabled = ?4,
+                 custom_vcpu_count = ?5,
+                 custom_memory_mb = ?6,
+                 custom_fps_cap = ?7,
                  updated_at = datetime('now')
-             WHERE profile_id = ?5",
+             WHERE profile_id = ?8",
             params![
                 profile_str,
                 graphics_str,
                 reduce_int,
                 adaptive_int,
+                custom_vcpu,
+                custom_mem,
+                custom_fps,
                 DEFAULT_GUEST_PROFILE_ID
             ],
         )
@@ -1102,6 +1143,7 @@ fn seed_guest_defaults(conn: &mut Connection) -> CoreResult<()> {
         ("potato", "Potato Mode", PerformanceProfile::Potato),
         ("balanced", "Balanced Mode", PerformanceProfile::Balanced),
         ("performance", "Performance Mode", PerformanceProfile::Performance),
+        ("custom", "Custom Mode", PerformanceProfile::Custom),
     ] {
         let gp_id = format!("gp-guest-{mode}");
         let is_active = if matches!(profile, PerformanceProfile::Balanced) {
@@ -1407,13 +1449,19 @@ mod tests {
             let db = Database::open(&db_path).expect("open 1");
             let updated = db
                 .update_app_settings(&UpdateAppSettingsInput {
-                    active_performance_profile: PerformanceProfile::Potato,
+                    active_performance_profile: PerformanceProfile::Custom,
                     preferred_graphics_backend: GraphicsBackend::Direct3D11Angle,
                     reduce_ui_animations: true,
                     adaptive_monitoring_enabled: false,
+                    custom_vcpu_count: Some(3),
+                    custom_memory_mb: Some(2560),
+                    custom_fps_cap: Some(75),
                 })
                 .expect("update should persist");
-            assert_eq!(updated.active_performance_profile, PerformanceProfile::Potato);
+            assert_eq!(updated.active_performance_profile, PerformanceProfile::Custom);
+            assert_eq!(updated.custom_vcpu_count, 3);
+            assert_eq!(updated.custom_memory_mb, 2560);
+            assert_eq!(updated.custom_fps_cap, 75);
             assert!(updated.reduce_ui_animations);
 
             db.record_diagnostic_event("database", "info", "settings updated", None)
@@ -1423,7 +1471,10 @@ mod tests {
         {
             let db = Database::open(&db_path).expect("reopen should succeed");
             let settings = db.get_app_settings().expect("settings should reload");
-            assert_eq!(settings.active_performance_profile, PerformanceProfile::Potato);
+            assert_eq!(settings.active_performance_profile, PerformanceProfile::Custom);
+            assert_eq!(settings.custom_vcpu_count, 3);
+            assert_eq!(settings.custom_memory_mb, 2560);
+            assert_eq!(settings.custom_fps_cap, 75);
             assert_eq!(
                 settings.preferred_graphics_backend,
                 GraphicsBackend::Direct3D11Angle

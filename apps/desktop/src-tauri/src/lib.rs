@@ -111,6 +111,7 @@ pub fn run() {
             commands::uninstall_installed_game,
             commands::update_installed_game,
             commands::get_hardware_assessment,
+            commands::get_live_telemetry,
             commands::get_optional_account_status,
             commands::validate_android_package_id,
             commands::get_download_queue_status,

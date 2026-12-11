@@ -19,6 +19,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "002_gaming_controls",
         sql: include_str!("../migrations/002_gaming_controls.sql"),
     },
+    Migration {
+        version: 3,
+        name: "003_performance_custom",
+        sql: include_str!("../migrations/003_performance_custom.sql"),
+    },
 ];
 
 pub fn run_migrations(conn: &mut Connection) -> CoreResult<()> {

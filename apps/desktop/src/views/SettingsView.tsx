@@ -42,6 +42,9 @@ export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
         preferredGraphicsBackend: graphics,
         reduceUiAnimations: reduceAnimations,
         adaptiveMonitoringEnabled: adaptiveMonitoring,
+        customVcpuCount: settings.customVcpuCount,
+        customMemoryMb: settings.customMemoryMb,
+        customFpsCap: settings.customFpsCap,
       });
       setSaveMessage(
         source === "tauri_ipc"

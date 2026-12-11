@@ -1,5 +1,5 @@
 import type { PerformanceProfile } from "@shared/contracts/ipc";
-import { Gauge, Leaf, Zap } from "lucide-react";
+import { Gauge, Leaf, Sliders, Zap } from "lucide-react";
 
 interface ProfileOption {
   id: PerformanceProfile;
@@ -12,16 +12,16 @@ interface ProfileOption {
 const PROFILES: ProfileOption[] = [
   {
     id: "potato",
-    title: "Potato Mode",
+    title: "Low Resource (Potato)",
     subtitle: "Low-spec PCs & battery saving",
-    presetSummary: "2 vCPU • 2 GB RAM • 720p • 30 FPS cap • minimal animations",
+    presetSummary: "2 vCPU • 2 GB RAM • 720p • 30 FPS cap • reduced motion",
     icon: Leaf,
   },
   {
     id: "balanced",
     title: "Balanced Mode",
     subtitle: "Recommended everyday gaming",
-    presetSummary: "4 vCPU • 4 GB RAM • 900p • 60 FPS cap • moderate monitoring",
+    presetSummary: "4 vCPU • 4 GB RAM • 900p • 60 FPS cap • adaptive monitoring",
     icon: Gauge,
   },
   {
@@ -30,6 +30,13 @@ const PROFILES: ProfileOption[] = [
     subtitle: "Higher allocation where hardware permits",
     presetSummary: "6 vCPU • 6 GB RAM • 1080p • 90 FPS target • Vulkan priority",
     icon: Zap,
+  },
+  {
+    id: "custom",
+    title: "Custom Profile",
+    subtitle: "Hardware-clamped manual tuning",
+    presetSummary: "User vCPU, RAM MB & FPS cap clamped safely for host stability",
+    icon: Sliders,
   },
 ];
 
@@ -45,7 +52,7 @@ export function ProfileSelector({
   disabled = false,
 }: ProfileSelectorProps) {
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {PROFILES.map((profile) => {
         const Icon = profile.icon;
         const active = selected === profile.id;
@@ -53,6 +60,7 @@ export function ProfileSelector({
           <button
             key={profile.id}
             type="button"
+            aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(profile.id)}
             className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-150 ${

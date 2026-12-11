@@ -84,6 +84,16 @@ impl VmResourceSpec {
                 storage_quota_mb: 65_536,
                 graphics_backend: GraphicsBackend::Vulkan,
             },
+            PerformanceProfile::Custom => Self {
+                vcpu_count: 4,
+                memory_mb: 3072,
+                width: 1280,
+                height: 720,
+                dpi: 240,
+                fps_cap: 60,
+                storage_quota_mb: 32_768,
+                graphics_backend: GraphicsBackend::Auto,
+            },
         }
     }
 }

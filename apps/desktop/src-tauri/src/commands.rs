@@ -11,7 +11,10 @@ use ff_database::{
 };
 use ff_diagnostics::{collect_host_diagnostics, HostDiagnostics};
 use ff_downloads::DownloadState;
-use ff_performance::{assess_hardware, HardwareAssessment};
+use ff_performance::{
+    assess_hardware_with_override, collect_live_telemetry, HardwareAssessment,
+    LiveTelemetrySnapshot, MonitoringMode,
+};
 use ff_runtime_api::{RuntimeBackend, RuntimeOverview};
 use ff_store::{StoreCatalogue, StoreEntry};
 use ff_vm_manager::QmpInputEvent;
@@ -812,7 +815,29 @@ pub fn update_installed_game(
 #[tauri::command]
 pub fn get_hardware_assessment(state: State<'_, AppState>) -> Result<HardwareAssessment, AppError> {
     let settings = state.db.get_app_settings()?;
-    assess_hardware(&state.paths.data_dir, settings.active_performance_profile)
+    assess_hardware_with_override(
+        &state.paths.data_dir,
+        settings.active_performance_profile,
+        Some(settings.custom_vcpu_count),
+        Some(settings.custom_memory_mb),
+        Some(settings.custom_fps_cap),
+    )
+}
+
+#[tauri::command]
+pub fn get_live_telemetry(
+    state: State<'_, AppState>,
+    mode: Option<MonitoringMode>,
+) -> Result<LiveTelemetrySnapshot, AppError> {
+    let runtime_pid = state.runtime.active_pid();
+    let effective_mode = mode.unwrap_or_else(|| {
+        if runtime_pid.is_some() {
+            MonitoringMode::Active
+        } else {
+            MonitoringMode::Idle
+        }
+    });
+    collect_live_telemetry(&state.paths.data_dir, runtime_pid, effective_mode)
 }
 
 #[tauri::command]
@@ -890,15 +915,15 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
         },
         PhaseRoadmapItem {
             phase: 8,
-            name: "Gaming Center & Free Fire".to_string(),
-            status: "pending",
-            summary: "My Games sync queued (Phase 06); Free Fire ARM64 remains blocked on pure x86_64 without legal ARM translation & GMS.".to_string(),
+            name: "Gaming Center & My Games".to_string(),
+            status: "completed",
+            summary: "Live Android package sync via adb pm list packages -3, LAUNCH, UPDATE metadata check, and UNINSTALL verified; Free Fire ARM64 remains blocked on pure x86_64 without licensed ARM translation & GMS.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 9,
-            name: "Performance Engine".to_string(),
+            name: "Performance Center & Telemetry".to_string(),
             status: "completed",
-            summary: "ff-performance Win32 hardware tiering, GPU adapter probe, disk check, VM clamping, adaptive cadence.".to_string(),
+            summary: "4 resource profiles (Low Resource, Balanced, Performance, Custom) with host clamping, direct Win32 CPU/RAM/VM tree telemetry, honest sensor boundaries, and adaptive 1.5s/7s/Idle polling.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 10,
@@ -947,6 +972,9 @@ mod tests {
                 preferred_graphics_backend: GraphicsBackend::Vulkan,
                 reduce_ui_animations: true,
                 adaptive_monitoring_enabled: true,
+                custom_vcpu_count: None,
+                custom_memory_mb: None,
+                custom_fps_cap: None,
             })
             .expect("settings update");
 
