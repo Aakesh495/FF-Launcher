@@ -1,3 +1,5 @@
+mod display_window;
+
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -12,6 +14,10 @@ use ff_diagnostics::{find_tool_path, query_free_disk_mb};
 use ff_runtime_api::{GraphicsBackend, RuntimeBackend, RuntimeLifecycleState, RuntimeOverview};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
+
+use crate::display_window::{
+    find_display_hwnd, focus_display_window, set_fullscreen, DisplayWindowSavedState,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -816,6 +822,7 @@ struct RunningVm {
 pub struct QemuWhpxSupervisor {
     active: Mutex<Option<RunningVm>>,
     last_error: Mutex<Option<String>>,
+    display_state: Mutex<Option<DisplayWindowSavedState>>,
     image_installed: bool,
 }
 
@@ -836,6 +843,7 @@ impl QemuWhpxSupervisor {
         Self {
             active: Mutex::new(None),
             last_error: Mutex::new(None),
+            display_state: Mutex::new(None),
             image_installed,
         }
     }
@@ -844,11 +852,57 @@ impl QemuWhpxSupervisor {
         self.last_error.lock().ok().and_then(|g| g.clone())
     }
 
+    pub fn clear_last_error(&self) {
+        if let Ok(mut guard) = self.last_error.lock() {
+            *guard = None;
+        }
+    }
+
     pub fn active_adb_serial(&self) -> Option<String> {
         self.active
             .lock()
             .ok()
             .and_then(|g| g.as_ref().map(|vm| vm.adb_serial.clone()))
+    }
+
+    pub fn active_pid(&self) -> Option<u32> {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|vm| vm.child.id()))
+    }
+
+    pub fn has_display_window(&self) -> bool {
+        self.active_pid()
+            .and_then(find_display_hwnd)
+            .is_some()
+    }
+
+    pub fn is_display_fullscreen(&self) -> bool {
+        self.display_state
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|s| s.is_fullscreen))
+            .unwrap_or(false)
+    }
+
+    pub fn focus_display_window(&self) -> CoreResult<()> {
+        let pid = self
+            .active_pid()
+            .ok_or_else(|| AppError::runtime("no active VM instance"))?;
+        focus_display_window(pid)?;
+        Ok(())
+    }
+
+    pub fn set_display_fullscreen(&self, enable: bool) -> CoreResult<bool> {
+        let pid = self
+            .active_pid()
+            .ok_or_else(|| AppError::runtime("no active VM instance"))?;
+        let mut disp_guard = self
+            .display_state
+            .lock()
+            .map_err(|_| AppError::runtime("display window lock poisoned"))?;
+        set_fullscreen(&mut disp_guard, pid, enable)
     }
 
     fn check_not_running_or_reclaim(guard: &mut Option<RunningVm>) -> CoreResult<()> {
@@ -1029,6 +1083,9 @@ impl QemuWhpxSupervisor {
     pub fn stop(&self) -> CoreResult<()> {
         if let Ok(mut err_guard) = self.last_error.lock() {
             *err_guard = None;
+        }
+        if let Ok(mut disp_guard) = self.display_state.lock() {
+            *disp_guard = None;
         }
         let mut guard = self
             .active

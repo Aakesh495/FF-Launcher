@@ -13,8 +13,9 @@ use ff_performance::{assess_hardware, HardwareAssessment};
 use ff_runtime_api::{RuntimeBackend, RuntimeOverview};
 use ff_store::{StoreCatalogue, StoreEntry};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
+use crate::runtime_controller::RuntimeSessionStatus;
 use crate::AppState;
 
 #[derive(Debug, Clone, Serialize)]
@@ -63,6 +64,82 @@ pub fn get_runtime_overview(state: State<'_, AppState>) -> Result<RuntimeOvervie
 }
 
 #[tauri::command]
+pub fn get_runtime_session_status(
+    state: State<'_, AppState>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    Ok(state.coordinator.snapshot(&state.runtime))
+}
+
+#[tauri::command]
+pub fn start_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    headless: Option<bool>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state.coordinator.start_async(
+        app,
+        state.paths.clone(),
+        state.db.clone(),
+        state.runtime.clone(),
+        headless.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub fn stop_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state
+        .coordinator
+        .stop_async(app, state.db.clone(), state.runtime.clone())
+}
+
+#[tauri::command]
+pub fn restart_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    headless: Option<bool>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state.coordinator.restart_async(
+        app,
+        state.paths.clone(),
+        state.db.clone(),
+        state.runtime.clone(),
+        headless.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub fn recover_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state
+        .coordinator
+        .recover_async(app, state.db.clone(), state.runtime.clone())
+}
+
+#[tauri::command]
+pub fn open_android_display(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state.coordinator.open_display(&app, &state.runtime)
+}
+
+#[tauri::command]
+pub fn set_android_fullscreen(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    fullscreen: bool,
+) -> Result<RuntimeSessionStatus, AppError> {
+    state
+        .coordinator
+        .set_fullscreen(&app, &state.runtime, fullscreen)
+}
+
+#[tauri::command]
 pub fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, AppError> {
     if let Err(err) = state.runtime.stop() {
         let _ = state.db.record_diagnostic_event(
@@ -76,7 +153,7 @@ pub fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, A
     let _ = state.db.record_diagnostic_event(
         "runtime",
         "info",
-        "Stopped QEMU WHPX runtime cleanly via QMP",
+        "Stopped WHPX runtime cleanly",
         None,
     );
     state.runtime.overview()
@@ -217,8 +294,8 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
         PhaseRoadmapItem {
             phase: 5,
             name: "FF Runtime Engine & Dashboard (Phase 02)".to_string(),
-            status: "in_progress",
-            summary: "ff-vm-manager & ff-android-manager complete; next phase wires START/STOP/RESTART controls, display window, and boot progress to Tauri IPC.".to_string(),
+            status: "completed",
+            summary: "Event-driven RuntimeCoordinator wired to Dashboard START/STOP/RESTART, 7-step boot progress, ADB status, Win32 display/fullscreen control, and error recovery.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 6,
@@ -301,5 +378,28 @@ mod tests {
 
         assert_eq!(bootstrap.performance_profile, PerformanceProfile::Potato);
         assert_eq!(updated.preferred_graphics_backend, GraphicsBackend::Vulkan);
+    }
+
+    #[test]
+    fn runtime_coordinator_never_reports_false_running_state() {
+        use crate::runtime_controller::{RuntimeBootStage, RuntimeCoordinator};
+        use ff_runtime_api::RuntimeLifecycleState;
+        use ff_vm_manager::QemuWhpxSupervisor;
+
+        let supervisor = QemuWhpxSupervisor::new(true);
+        let coordinator = RuntimeCoordinator::new(true);
+        let snap = coordinator.snapshot(&supervisor);
+        assert_eq!(snap.lifecycle_state, RuntimeLifecycleState::Stopped);
+        assert_eq!(snap.boot_stage, RuntimeBootStage::Idle);
+        assert_eq!(snap.boot_progress, 0);
+        assert!(!snap.display_open);
+        assert!(!snap.display_fullscreen);
+
+        let uninit = RuntimeCoordinator::new(false);
+        let uninit_sup = QemuWhpxSupervisor::new(false);
+        assert_eq!(
+            uninit.snapshot(&uninit_sup).lifecycle_state,
+            RuntimeLifecycleState::Uninitialized
+        );
     }
 }

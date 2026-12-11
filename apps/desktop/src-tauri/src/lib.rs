@@ -1,16 +1,19 @@
 mod commands;
+mod runtime_controller;
 
 use std::sync::Arc;
 
 use ff_core::{logging, AppPaths};
 use ff_database::Database;
 use ff_vm_manager::{has_provisioned_x86_64_runtime, QemuWhpxSupervisor};
+use runtime_controller::RuntimeCoordinator;
 use tracing::{error, info, warn};
 
 pub struct AppState {
     pub paths: AppPaths,
-    pub db: Database,
+    pub db: Arc<Database>,
     pub runtime: Arc<QemuWhpxSupervisor>,
+    pub coordinator: Arc<RuntimeCoordinator>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,23 +26,23 @@ pub fn run() {
         Ok(paths) => paths,
         Err(err) => {
             error!("failed to initialize FF Launcher local directories: {err}");
-            panic!("unable to initialize FF Launcher directories: {err}");
+            std::process::exit(1);
         }
     };
 
     let db_path = paths.data_dir.join("ff_launcher.sqlite");
     let db = match Database::open(&db_path) {
-        Ok(db) => db,
+        Ok(db) => Arc::new(db),
         Err(err) => {
             error!(path = %db_path.display(), "failed to initialize SQLite database: {err}");
-            panic!("unable to initialize SQLite database: {err}");
+            std::process::exit(1);
         }
     };
 
     if let Err(err) = db.record_diagnostic_event(
         "lifecycle",
         "info",
-        "FF Launcher initialized with SQLite, WHPX runtime supervisor, Store, APK Manager, and Performance Engine",
+        "FF Launcher initialized with SQLite, WHPX gfxstream runtime, Store, APK Manager, and Performance Engine",
         None,
     ) {
         warn!("failed to record startup diagnostic event: {err}");
@@ -57,14 +60,22 @@ pub fn run() {
         paths,
         db,
         runtime: Arc::new(QemuWhpxSupervisor::new(has_image)),
+        coordinator: Arc::new(RuntimeCoordinator::new(has_image)),
     };
 
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::get_app_bootstrap,
             commands::get_host_diagnostics,
             commands::get_runtime_overview,
+            commands::get_runtime_session_status,
+            commands::start_runtime,
+            commands::stop_runtime,
+            commands::restart_runtime,
+            commands::recover_runtime,
+            commands::open_android_display,
+            commands::set_android_fullscreen,
             commands::get_roadmap_status,
             commands::get_guest_profile,
             commands::update_guest_display_name,
@@ -80,5 +91,8 @@ pub fn run() {
             commands::shutdown_runtime,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running FF Launcher Tauri application");
+    {
+        error!("error while running FF Launcher Tauri application: {err}");
+        std::process::exit(1);
+    }
 }
