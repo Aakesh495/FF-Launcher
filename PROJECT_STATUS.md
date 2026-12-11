@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** Phases 00 (Audit), 01 (Runtime Foundation), 02 (Gaming Dashboard), and 03 (FF Store) **Completed & Verified**; Ready for **Phase 04 — Google Play & Free Fire**
+**Current Phase:** **Phase 04A — Google Play & Free Fire Feasibility Completed** (`docs/PHASE_04A_FEASIBILITY_REPORT.md`); **Checkpoint Active** awaiting approval for **Phase 04B** (Prerequisite Fix First + Split APK Engine)
 
 ## Completed & Verified Milestones
 
@@ -18,10 +18,13 @@
   - **Cached Catalogue & Pagination ([ff-store](./crates/ff-store/src/lib.rs)):** Added `StoreCatalogueCache` (300s in-memory TTL + local JSON disk fallback), `StorePageQuery` / `StorePageResult` search + category pagination, HTTPS-only `artworkUrl` checks, and updated [dev-catalogue.json](./services/catalogue-api/dev-catalogue.json) with verified open-source entries (`org.fdroid.fdroid` `12,774,751` bytes + SHA-256) and `com.dts.freefiremax` / `com.fflauncher.inputdiag` metadata.
   - **Resumable Download Engine & Persistence ([ff-downloads](./crates/ff-downloads/src/lib.rs), [ff-database](./crates/ff-database/src/lib.rs)):** Added `AtomicU8` pause/cancel controls (`DOWNLOAD_CTRL_RUN=0`, `DOWNLOAD_CTRL_PAUSE=1`, `DOWNLOAD_CTRL_CANCEL=2`), HTTP `416` stale-partial recovery, throttled progress callbacks, `.part` cleanup rules, SQLite `DownloadRecord` DAOs, and `mark_package_install_state` / `list_game_install_states` tracking.
   - **Async Download Coordinator & Verified Install Flow ([download_manager.rs](./apps/desktop/src-tauri/src/download_manager.rs)):** Added `StoreDownloadCoordinator` emitting live `"downloads://progress"` events, SHA-256 verification before marking ready, user-confirmed `install_downloaded` (inspect APK + `install_apk`), and updated accessible [StoreView.tsx](./apps/desktop/src/views/StoreView.tsx) & [DownloadsView.tsx](./apps/desktop/src/views/DownloadsView.tsx); verified live end-to-end against F-Droid HTTPS (`phase03_verified_fdroid_https_download_and_inspect`, `13.61 s`, `64` progress events).
+- **Phase 04A — Google Play, Free Fire & Runtime Re-Verification (`Completed & Verified Report`)**
+  - Authored [PHASE_04A_FEASIBILITY_REPORT.md](./docs/PHASE_04A_FEASIBILITY_REPORT.md): confirmed WHPX Android 14 `gfxstream` boot (`22.33 s`), `57.8 ms` ADB shell roundtrip, Vulkan 1.3 + GLES 3.1, and valid APK (`org.fdroid.fdroid`) install/launch (`pid=2145` after 3s)/reboot persistence/uninstall; confirmed zero GMS packages (`pm list packages`) and zero ARM translation (`ro.dalvik.vm.native.bridge=0`).
+  - **Caught Runtime Prerequisite Regression/Gap:** Re-running `phase01_runtime_e2e` failed at `phase01_runtime_e2e.rs:106` because [build_test_apk.py](./scripts/build_test_apk.py#L396-L408) writes DEX `map_list` out of ascending offset order (`code_item` `0x16c` before `string_data` `0xfc`), causing Android 14 ART `DexFile.openDexFileNative` crash (`Out of order map item`). Fix queued as Step 04B-0 before any Phase 04B package/game testing.
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 04 (Next):** GMS/Play Store licensing evaluation, split APKs (`.apks`/`.xapk`), and Free Fire / Free Fire MAX ARM compatibility testing.
+- **Phase 04B (Next — Prerequisite Fix First):** Fix `build_test_apk.py` DEX ordering & pass all 4 `phase01_runtime_e2e` cycles (`>2s` sustained launch check), add streaming/safe `.apks` & `.xapk` bundle inspection + `adb install-multiple`/OBB support, and maintain honest GMS/ARM-translation compatibility gates for Free Fire / Free Fire MAX.
 - **Phases 05–09:** Gaming controls & keymaps, `My Games` guest PM sync, Performance Center (`Low Resource`/`Custom` migration & live telemetry), WCAG 2.2 AA audit, final QA & Authenticode-signed installer release.
