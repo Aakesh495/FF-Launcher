@@ -9,18 +9,27 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
-import type { NavSectionId } from "@shared/contracts/ipc";
+import type {
+  NavSectionId,
+  RuntimeSessionStatusDto,
+} from "@shared/contracts/ipc";
 import type { ShellSnapshot } from "../lib/ipc";
 import { Card, StatTile } from "../components/Panel";
+import { RuntimeControlCenter } from "../components/RuntimeControlCenter";
 import { StatusPill } from "../components/StatusPill";
 
 interface DashboardViewProps {
   snapshot: ShellSnapshot;
   onNavigate: (section: NavSectionId) => void;
+  onSessionUpdate: (next: RuntimeSessionStatusDto) => void;
 }
 
-export function DashboardView({ snapshot, onNavigate }: DashboardViewProps) {
-  const { bootstrap, diagnostics, runtime, roadmap, source } = snapshot;
+export function DashboardView({
+  snapshot,
+  onNavigate,
+  onSessionUpdate,
+}: DashboardViewProps) {
+  const { bootstrap, diagnostics, runtime, runtimeSession, roadmap, source } = snapshot;
 
   const memorySummary =
     diagnostics.totalMemoryMb !== null && diagnostics.availableMemoryMb !== null
@@ -36,7 +45,7 @@ export function DashboardView({ snapshot, onNavigate }: DashboardViewProps) {
         <div className="relative flex flex-wrap items-start justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill label="Phase 2 — Premium UI" tone="cyan" />
+              <StatusPill label="Phase 02 — Gaming Dashboard" tone="cyan" />
               <StatusPill
                 label={
                   source === "tauri_ipc"
@@ -78,6 +87,12 @@ export function DashboardView({ snapshot, onNavigate }: DashboardViewProps) {
         </div>
       </section>
 
+      <RuntimeControlCenter
+        session={runtimeSession}
+        isTauri={source === "tauri_ipc"}
+        onSessionUpdate={onSessionUpdate}
+      />
+
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           icon={<Cpu className="h-4 w-4 text-cyan-400" />}
@@ -96,8 +111,12 @@ export function DashboardView({ snapshot, onNavigate }: DashboardViewProps) {
         <StatTile
           icon={<Layers className="h-4 w-4 text-cyan-400" />}
           label="FF Runtime"
-          value={runtime.lifecycleState}
-          hint={runtime.imageInstalled ? "Image installed" : "AOSP image pending Phase 4"}
+          value={runtimeSession.lifecycleState}
+          hint={
+            runtime.imageInstalled
+              ? `Pure 64-bit AOSP 14 provisioned (${runtimeSession.adbState})`
+              : "AOSP image missing"
+          }
           accent="cyan"
         />
         <StatTile

@@ -180,10 +180,57 @@ export interface HardwareAssessmentDto {
   reasons: string[];
 }
 
+export type RuntimeBootStage =
+  | "idle"
+  | "validating_prerequisites"
+  | "starting_qemu"
+  | "connecting_qmp"
+  | "waiting_android_boot"
+  | "connecting_adb"
+  | "verifying_device_state"
+  | "opening_display"
+  | "ready"
+  | "stopping"
+  | "restarting"
+  | "recovering"
+  | "error";
+
+export interface RuntimeSessionStatusDto {
+  lifecycleState: RuntimeLifecycleState;
+  bootStage: RuntimeBootStage;
+  bootProgress: number;
+  statusMessage: string;
+  qmpStatus: string | null;
+  adbSerial: string | null;
+  adbState: string;
+  androidVersion: string | null;
+  androidAbi: string | null;
+  zygoteMode: string | null;
+  rendererBackend: string | null;
+  whpxActive: boolean;
+  displayOpen: boolean;
+  displayFullscreen: boolean;
+  hostPid: number | null;
+  vcpuCount: number | null;
+  memoryMb: number | null;
+  sessionStartedAt: string | null;
+  bootDurationMs: number | null;
+  lastError: string | null;
+}
+
+export const RUNTIME_STATUS_EVENT = "runtime://status";
+
 export const IPC_COMMANDS = {
   GET_APP_BOOTSTRAP: "get_app_bootstrap",
   GET_HOST_DIAGNOSTICS: "get_host_diagnostics",
   GET_RUNTIME_OVERVIEW: "get_runtime_overview",
+  GET_RUNTIME_SESSION_STATUS: "get_runtime_session_status",
+  START_RUNTIME: "start_runtime",
+  STOP_RUNTIME: "stop_runtime",
+  RESTART_RUNTIME: "restart_runtime",
+  RECOVER_RUNTIME: "recover_runtime",
+  OPEN_ANDROID_DISPLAY: "open_android_display",
+  SET_ANDROID_FULLSCREEN: "set_android_fullscreen",
   GET_ROADMAP_STATUS: "get_roadmap_status",
   GET_GUEST_PROFILE: "get_guest_profile",
   UPDATE_GUEST_DISPLAY_NAME: "update_guest_display_name",

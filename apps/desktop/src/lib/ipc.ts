@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   IPC_COMMANDS,
+  RUNTIME_STATUS_EVENT,
   type ApkInspectionReportDto,
   type AppBootstrapDto,
   type AppSettingsDto,
@@ -10,6 +12,7 @@ import {
   type LocalProfileDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
+  type RuntimeSessionStatusDto,
   type StoreCatalogueResponseDto,
   type UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
@@ -19,6 +22,7 @@ export interface ShellSnapshot {
   bootstrap: AppBootstrapDto;
   diagnostics: HostDiagnosticsDto;
   runtime: RuntimeOverviewDto;
+  runtimeSession: RuntimeSessionStatusDto;
   roadmap: PhaseRoadmapItemDto[];
   profile: LocalProfileDto;
   settings: AppSettingsDto;
@@ -68,15 +72,37 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
       runtime: {
         runtimeId: "ff-aosp-x86_64",
         runtimeName: "FF Android Runtime",
-        runtimeVersion: "0.1.0-alpha",
-        targetAndroidVersion: "Android 14 (AOSP x86_64 target)",
+        runtimeVersion: "0.3.0-whpx-gfxstream",
+        targetAndroidVersion: "Android 14 (AOSP x86_64 pure 64-bit)",
         targetAbi: "x86_64",
-        backendKind: "qemu-whpx (planned Phase 4 PoC)",
+        backendKind: "qemu-whpx-gfxstream",
         graphicsBackend: "auto",
         lifecycleState: "uninitialized",
         imageInstalled: false,
         summary:
           "Browser preview fallback active; launch via Tauri host for live Rust & SQLite state.",
+      },
+      runtimeSession: {
+        lifecycleState: "uninitialized",
+        bootStage: "idle",
+        bootProgress: 0,
+        statusMessage: "Open via FF Launcher desktop app to start the WHPX Android runtime.",
+        qmpStatus: null,
+        adbSerial: null,
+        adbState: "disconnected",
+        androidVersion: null,
+        androidAbi: null,
+        zygoteMode: null,
+        rendererBackend: null,
+        whpxActive: false,
+        displayOpen: false,
+        displayFullscreen: false,
+        hostPid: null,
+        vcpuCount: null,
+        memoryMb: null,
+        sessionStartedAt: null,
+        bootDurationMs: null,
+        lastError: null,
       },
       roadmap: [
         {
@@ -115,6 +141,7 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
     bootstrap,
     diagnostics,
     runtime,
+    runtimeSession,
     roadmap,
     profile,
     settings,
@@ -123,6 +150,7 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
     invoke<AppBootstrapDto>(IPC_COMMANDS.GET_APP_BOOTSTRAP),
     invoke<HostDiagnosticsDto>(IPC_COMMANDS.GET_HOST_DIAGNOSTICS),
     invoke<RuntimeOverviewDto>(IPC_COMMANDS.GET_RUNTIME_OVERVIEW),
+    invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.GET_RUNTIME_SESSION_STATUS),
     invoke<PhaseRoadmapItemDto[]>(IPC_COMMANDS.GET_ROADMAP_STATUS),
     invoke<LocalProfileDto>(IPC_COMMANDS.GET_GUEST_PROFILE),
     invoke<AppSettingsDto>(IPC_COMMANDS.GET_APP_SETTINGS),
@@ -136,6 +164,7 @@ export async function fetchShellSnapshot(): Promise<ShellSnapshot> {
     bootstrap,
     diagnostics,
     runtime,
+    runtimeSession,
     roadmap,
     profile,
     settings,
@@ -203,4 +232,72 @@ export async function fetchHardwareAssessment(): Promise<HardwareAssessmentDto |
     return null;
   }
   return invoke<HardwareAssessmentDto>(IPC_COMMANDS.GET_HARDWARE_ASSESSMENT);
+}
+
+export async function fetchRuntimeSessionStatus(): Promise<RuntimeSessionStatusDto | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.GET_RUNTIME_SESSION_STATUS);
+}
+
+export async function startRuntime(
+  headless = false
+): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Starting the Android runtime requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.START_RUNTIME, { headless });
+}
+
+export async function stopRuntime(): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Stopping the Android runtime requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.STOP_RUNTIME);
+}
+
+export async function restartRuntime(
+  headless = false
+): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Restarting the Android runtime requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.RESTART_RUNTIME, { headless });
+}
+
+export async function recoverRuntime(): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Runtime recovery requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.RECOVER_RUNTIME);
+}
+
+export async function openAndroidDisplay(): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Opening Android display requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.OPEN_ANDROID_DISPLAY);
+}
+
+export async function setAndroidFullscreen(
+  fullscreen: boolean
+): Promise<RuntimeSessionStatusDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Fullscreen control requires the Tauri desktop app.");
+  }
+  return invoke<RuntimeSessionStatusDto>(IPC_COMMANDS.SET_ANDROID_FULLSCREEN, {
+    fullscreen,
+  });
+}
+
+export async function subscribeRuntimeStatus(
+  handler: (status: RuntimeSessionStatusDto) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<RuntimeSessionStatusDto>(RUNTIME_STATUS_EVENT, (event) => {
+    handler(event.payload);
+  });
 }

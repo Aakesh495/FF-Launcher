@@ -20,12 +20,12 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "store", label: "FF Store", phaseBadge: "Ph 6", icon: Store },
-  { id: "library", label: "My Games", phaseBadge: "Ph 8", icon: Gamepad2 },
-  { id: "downloads", label: "Downloads", phaseBadge: "Ph 7", icon: Download },
-  { id: "runtime", label: "FF Runtime", phaseBadge: "Ph 4", icon: Cpu },
-  { id: "performance", label: "Performance", phaseBadge: "Ph 9", icon: Activity },
-  { id: "settings", label: "Settings", phaseBadge: "Ph 3", icon: Settings },
+  { id: "store", label: "FF Store", phaseBadge: "Ph 3", icon: Store },
+  { id: "library", label: "My Games", phaseBadge: "Ph 6", icon: Gamepad2 },
+  { id: "downloads", label: "Downloads", phaseBadge: "APK", icon: Download },
+  { id: "runtime", label: "FF Runtime", phaseBadge: "Ph 1", icon: Cpu },
+  { id: "performance", label: "Performance", phaseBadge: "Ph 7", icon: Activity },
+  { id: "settings", label: "Settings", phaseBadge: "Local", icon: Settings },
   { id: "account", label: "Account", phaseBadge: "Optional", icon: UserCircle2 },
 ];
 
@@ -64,6 +64,7 @@ export function Sidebar({
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onSelectSection(item.id)}
               className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
                 isActive
@@ -73,10 +74,11 @@ export function Sidebar({
             >
               <span className="flex items-center gap-3">
                 <Icon
+                  aria-hidden="true"
                   className={`h-4 w-4 transition-colors ${
                     isActive
                       ? "text-cyan-300"
-                      : "text-zinc-500 group-hover:text-zinc-300"
+                      : "text-zinc-400 group-hover:text-zinc-200"
                   }`}
                 />
                 <span className="font-medium">{item.label}</span>

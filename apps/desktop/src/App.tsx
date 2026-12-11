@@ -6,10 +6,12 @@ import type {
 } from "@shared/contracts/ipc";
 import { Sidebar } from "./components/Sidebar";
 import { StatusPill } from "./components/StatusPill";
+import { toneForLifecycle } from "./components/RuntimeControlCenter";
 import {
   fetchShellSnapshot,
   saveAppSettings,
   saveGuestDisplayName,
+  subscribeRuntimeStatus,
   type ShellSnapshot,
 } from "./lib/ipc";
 
@@ -46,6 +48,8 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    let unlisten: (() => void) | undefined;
+
     fetchShellSnapshot()
       .then((data) => {
         if (!cancelled) {
@@ -58,10 +62,59 @@ export function App() {
         }
       });
 
+    subscribeRuntimeStatus((nextSession) => {
+      if (!cancelled) {
+        setSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                runtimeSession: nextSession,
+                runtime: {
+                  ...prev.runtime,
+                  lifecycleState: nextSession.lifecycleState,
+                },
+                bootstrap: {
+                  ...prev.bootstrap,
+                  runtimeState: nextSession.lifecycleState,
+                },
+              }
+            : prev
+        );
+      }
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
     return () => {
       cancelled = true;
+      unlisten?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (snapshot) {
+      document.documentElement.dataset.reduceMotion = String(
+        snapshot.settings.reduceUiAnimations
+      );
+    }
+  }, [snapshot?.settings.reduceUiAnimations]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleSelectSection = (section: NavSectionId) => {
     setActiveSection(section);
@@ -95,10 +148,34 @@ export function App() {
     return updated;
   };
 
+  const handleSessionUpdate = (
+    nextSession: ShellSnapshot["runtimeSession"]
+  ) => {
+    setSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            runtimeSession: nextSession,
+            runtime: {
+              ...prev.runtime,
+              lifecycleState: nextSession.lifecycleState,
+            },
+            bootstrap: {
+              ...prev.bootstrap,
+              runtimeState: nextSession.lifecycleState,
+            },
+          }
+        : prev
+    );
+  };
+
   const renderContent = () => {
     if (error) {
       return (
-        <div className="rounded-xl border border-red-500/40 bg-red-950/20 p-5 text-sm text-red-200">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/40 bg-red-950/20 p-5 text-sm text-red-200"
+        >
           Failed to initialize FF Launcher IPC state: {error}
         </div>
       );
@@ -118,6 +195,7 @@ export function App() {
           <DashboardView
             snapshot={snapshot}
             onNavigate={handleSelectSection}
+            onSessionUpdate={handleSessionUpdate}
           />
         );
       case "store":
@@ -127,7 +205,12 @@ export function App() {
       case "downloads":
         return <DownloadsView />;
       case "runtime":
-        return <RuntimeView snapshot={snapshot} />;
+        return (
+          <RuntimeView
+            snapshot={snapshot}
+            onSessionUpdate={handleSessionUpdate}
+          />
+        );
       case "performance":
         return <PerformanceView snapshot={snapshot} />;
       case "settings":
@@ -149,6 +232,12 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#090a0f] text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border focus:border-cyan-400 focus:bg-[#0b0d14] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       <div className="hidden md:block">
         <Sidebar
           activeSection={activeSection}
@@ -158,8 +247,10 @@ export function App() {
       </div>
 
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 flex md:hidden">
-          <div
+        <div className="fixed inset-0 z-40 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
@@ -181,10 +272,11 @@ export function App() {
               onClick={() => setMobileMenuOpen(true)}
               className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 md:hidden"
               aria-label="Open navigation"
+              aria-expanded={mobileMenuOpen}
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {activeSection}
             </span>
           </div>
@@ -193,15 +285,23 @@ export function App() {
             <StatusPill
               label={
                 snapshot
-                  ? `Runtime: ${snapshot.runtime.lifecycleState}`
+                  ? `Runtime: ${snapshot.runtimeSession.lifecycleState}`
                   : "Runtime: loading"
               }
-              tone="neutral"
+              tone={
+                snapshot
+                  ? toneForLifecycle(snapshot.runtimeSession.lifecycleState)
+                  : "neutral"
+              }
             />
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto p-4 outline-none sm:p-6"
+        >
           <Suspense
             fallback={
               <div className="flex h-48 items-center justify-center text-xs text-zinc-400">
