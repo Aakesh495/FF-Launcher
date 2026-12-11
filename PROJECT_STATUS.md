@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** Phases 00–05 (**05 — Gaming Controls**) **Completed & Verified**; Ready for **Phase 06 — My Games**
+**Current Phase:** Phases 00–06 (**06 — My Games**) **Completed & Verified**; Ready for **Phase 07 — Performance Center**
 
 ## Completed & Verified Milestones
 
@@ -29,11 +29,15 @@
   - **SQLite Control Schema & CRUD ([002_gaming_controls.sql](./crates/ff-database/migrations/002_gaming_controls.sql), [ff-database](./crates/ff-database/src/lib.rs)):** Added `control_profiles` + `control_bindings` tables, seeded built-in `ctrl-default` (`1280×720`, `240` DPI, `60` FPS) and `ctrl-shooter` (`1600×900`, `280` DPI, `60` FPS, fullscreen), transactional save/switch/delete DAOs, and game-specific `package_name` profile lookup (`2` unit tests).
   - **Persistent `TCP_NODELAY` QMP Input & Live Display Engine ([ff-vm-manager](./crates/ff-vm-manager/src/lib.rs), [ff-android-manager](./crates/ff-android-manager/src/lib.rs)):** Added persistent `QmpClient` reuse (`send_input_events` supporting whitelisted `qcode` keys, normalized `[0.0..=1.0]` -> `0..=32767` `abs` coordinates, mouse buttons, taps, relative motion) with zero per-key TCP/adb spawn overhead, plus live `apply_display_settings` (`wm size`, `wm density`, `peak_refresh_rate`) wired into [runtime_controller.rs](./apps/desktop/src-tauri/src/runtime_controller.rs) startup & fullscreen flow.
   - **Controls Editor UI & Live Verification ([ControlsView.tsx](./apps/desktop/src/views/ControlsView.tsx)):** Added code-split `Controls` view (`21.06 kB` chunk) featuring profile management, package assignment, resolution/DPI/FPS/fullscreen controls, sensitivity/DPI sliders, interactive normalized 16:9 canvas pin placer, click-to-rebind keyboard capture (`Esc` cancel), and QMP roundtrip probe; verified live end-to-end (`phase05_live_qmp_input_display_and_fullscreen_e2e`: `key_us=6166`, `tap_us=5993`, `wm=1600x900@280dpi`, fullscreen toggle `29.39 s`).
+- **Phase 06 — My Games (`Completed & Verified`)**
+  - **Batched Guest Package Sync & Running Process Detection ([ff-android-manager](./crates/ff-android-manager/src/lib.rs)):** Added single-call `list_third_party_packages_detailed()` combining `pm list packages -3`, `ps -A -o PID,NAME`, and filtered `dumpsys package` (`parse_batched_guest_packages_output`, `GuestPackageInfo`).
+  - **Single-Transaction Library Sync, Update Detection & Launch History ([ff-database](./crates/ff-database/src/lib.rs), [models.rs](./crates/ff-database/src/models.rs)):** Added `sync_guest_installed_packages`, `ensure_game_record_for_package`, `list_library_games`, `record_game_launch`, and `list_launch_history` (`LibraryGameRecord`, `LaunchHistoryRecord`), strictly excluding un-downloaded / un-installed dummy catalogue rows.
+  - **Real Launch, Update, Stop & Uninstall Library UI ([commands.rs](./apps/desktop/src-tauri/src/commands.rs), [LibraryView.tsx](./apps/desktop/src/views/LibraryView.tsx), [DashboardView.tsx](./apps/desktop/src/views/DashboardView.tsx)):** Added `sync_and_list_my_games`, `launch_installed_game` (verifies `has_package`, applies game-specific control profile + focus, launches real activity, logs PID), `stop_running_game`, `uninstall_installed_game`, and `update_installed_game`; verified live end-to-end (`phase06_live_my_games_pm_sync_play_and_uninstall_e2e`: `batched_sync_ms=1284`, `running_pid=Some(2056)`, `uninstall_sync=ok`, `36.70 s`).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 06 (Next):** `My Games` live guest PackageManager sync (`pm list packages`), launch/update/uninstall backed by live Android state.
-- **Phases 07–09:** Performance Center (`Low Resource`/`Custom` migration & live Win32/runtime telemetry), WCAG 2.2 AA & Rust quality audit, final QA & Authenticode-signed installer release.
+- **Phase 07 (Next):** Performance Center (`Balanced` / `Performance` / `Low Resource` / `Custom` schema migration, live Win32 CPU/RAM/GPU/thermal & runtime VM resource monitoring, adaptive cadence).
+- **Phases 08–09:** Full WCAG 2.2 AA + Rust quality audit, before/after benchmarks, and Authenticode-signed production release.
 - **Platform Constraints Documented in Phase 04A:** Commercial GMS (`Play Store`) distribution & ARM64-only protected games (`com.dts.freefireth`, `com.dts.freefiremax`) remain **Blocked** unless legally distributable ARM64 translation / native `x86_64` builds and authorized licensing are obtained.
