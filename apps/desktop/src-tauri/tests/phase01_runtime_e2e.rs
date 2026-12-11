@@ -95,16 +95,28 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
 
     adb.launch_package("com.fflauncher.poctest")
         .expect("launch PoC activity");
+    std::thread::sleep(Duration::from_secs(2));
     let mut pid = None;
-    for _ in 0..10 {
+    for _ in 0..8 {
         pid = adb.package_pid("com.fflauncher.poctest").expect("pidof query");
         if pid.is_some() {
             break;
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    assert!(pid.is_some(), "expected running Android process for com.fflauncher.poctest");
-    println!("[Cycle 1] launched com.fflauncher.poctest pid={:?}", pid);
+    assert!(
+        pid.is_some(),
+        "expected sustained running Android process (>2s) for com.fflauncher.poctest"
+    );
+    // Confirm the process remains alive after another second (catches fast-crash ART failures)
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(
+        adb.package_pid("com.fflauncher.poctest")
+            .expect("sustained pidof query")
+            .is_some(),
+        "com.fflauncher.poctest exited unexpectedly shortly after launch"
+    );
+    println!("[Cycle 1] launched com.fflauncher.poctest sustained pid={:?}", pid);
 
     // Cycle 2: Clean QMP restart & userdata package persistence check
     let t_boot2 = Instant::now();

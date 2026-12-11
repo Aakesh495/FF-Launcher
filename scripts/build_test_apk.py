@@ -60,7 +60,7 @@ def build_string_pool(strings: list[str]) -> bytes:
     return bytes(chunk)
 
 
-def build_manifest_axml() -> bytes:
+def build_manifest_axml(split_name: str | None = None) -> bytes:
     ns_android = "http://schemas.android.com/apk/res/android"
     # Strings mapped to Android resource IDs MUST come first in exact order of resource_ids
     attr_res_ids = [
@@ -94,7 +94,10 @@ def build_manifest_axml() -> bytes:
         "android.intent.action.MAIN",  # 19
         "category",          # 20
         "android.intent.category.LAUNCHER",  # 21
+        "split",             # 22
     ]
+    if split_name is not None:
+        strings.append(split_name)
     idx = {s: i for i, s in enumerate(strings)}
 
     pool_chunk = build_string_pool(strings)
@@ -172,18 +175,17 @@ def build_manifest_axml() -> bytes:
     TYPE_STR = 0x03
     TYPE_INT = 0x10
 
+    manifest_attrs = [
+        (NONE, "package", idx["com.fflauncher.poctest"], TYPE_STR, idx["com.fflauncher.poctest"]),
+        (ns, "versionCode", NONE, TYPE_INT, 1),
+        (ns, "versionName", idx["1.0.0"], TYPE_STR, idx["1.0.0"]),
+    ]
+    if split_name is not None:
+        manifest_attrs.append((NONE, "split", idx[split_name], TYPE_STR, idx[split_name]))
+
     body = bytearray()
     body.extend(start_ns())
-    body.extend(
-        start_elem(
-            "manifest",
-            [
-                (NONE, "package", idx["com.fflauncher.poctest"], TYPE_STR, idx["com.fflauncher.poctest"]),
-                (ns, "versionCode", NONE, TYPE_INT, 1),
-                (ns, "versionName", idx["1.0.0"], TYPE_STR, idx["1.0.0"]),
-            ],
-        )
-    )
+    body.extend(start_elem("manifest", manifest_attrs))
     body.extend(
         start_elem(
             "uses-sdk",
@@ -194,39 +196,40 @@ def build_manifest_axml() -> bytes:
         )
     )
     body.extend(end_elem("uses-sdk"))
-    body.extend(
-        start_elem(
-            "application",
-            [(ns, "label", idx["FF PoC Test"], TYPE_STR, idx["FF PoC Test"])],
+    if split_name is None:
+        body.extend(
+            start_elem(
+                "application",
+                [(ns, "label", idx["FF PoC Test"], TYPE_STR, idx["FF PoC Test"])],
+            )
         )
-    )
-    body.extend(
-        start_elem(
-            "activity",
-            [
-                (ns, "name", idx["com.fflauncher.poctest.MainActivity"], TYPE_STR, idx["com.fflauncher.poctest.MainActivity"]),
-                (ns, "label", idx["FF PoC Test"], TYPE_STR, idx["FF PoC Test"]),
-            ],
+        body.extend(
+            start_elem(
+                "activity",
+                [
+                    (ns, "name", idx["com.fflauncher.poctest.MainActivity"], TYPE_STR, idx["com.fflauncher.poctest.MainActivity"]),
+                    (ns, "label", idx["FF PoC Test"], TYPE_STR, idx["FF PoC Test"]),
+                ],
+            )
         )
-    )
-    body.extend(start_elem("intent-filter", []))
-    body.extend(
-        start_elem(
-            "action",
-            [(ns, "name", idx["android.intent.action.MAIN"], TYPE_STR, idx["android.intent.action.MAIN"])],
+        body.extend(start_elem("intent-filter", []))
+        body.extend(
+            start_elem(
+                "action",
+                [(ns, "name", idx["android.intent.action.MAIN"], TYPE_STR, idx["android.intent.action.MAIN"])],
+            )
         )
-    )
-    body.extend(end_elem("action"))
-    body.extend(
-        start_elem(
-            "category",
-            [(ns, "name", idx["android.intent.category.LAUNCHER"], TYPE_STR, idx["android.intent.category.LAUNCHER"])],
+        body.extend(end_elem("action"))
+        body.extend(
+            start_elem(
+                "category",
+                [(ns, "name", idx["android.intent.category.LAUNCHER"], TYPE_STR, idx["android.intent.category.LAUNCHER"])],
+            )
         )
-    )
-    body.extend(end_elem("category"))
-    body.extend(end_elem("intent-filter"))
-    body.extend(end_elem("activity"))
-    body.extend(end_elem("application"))
+        body.extend(end_elem("category"))
+        body.extend(end_elem("intent-filter"))
+        body.extend(end_elem("activity"))
+        body.extend(end_elem("application"))
     body.extend(end_elem("manifest"))
     body.extend(end_ns())
 
@@ -401,8 +404,8 @@ def build_minimal_dex() -> bytes:
         (0x0005, len(methods), method_ids_off),
         (0x0006, 1, class_defs_off),
         (0x1001, 1, type_list_off),
-        (0x2001, 2, code_init_off),
         (0x2002, len(strings), string_data_offs[0]),
+        (0x2001, 2, code_init_off),
         (0x2000, 1, class_data_off),
         (0x1000, 1, map_off),
     ]
@@ -469,17 +472,16 @@ def build_minimal_dex() -> bytes:
     return bytes(dex)
 
 
-def build_signed_apk(out_apk_path: str) -> None:
-    manifest_axml = build_manifest_axml()
-    classes_dex = build_minimal_dex()
+def _sign_and_pack_apk(
+    entries: list[tuple[str, bytes]],
+    key_path: str,
+    crt_path: str,
+    tmp_dir: str,
+) -> bytes:
+    import io
 
     def sha256_b64(data: bytes) -> str:
         return base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
-
-    entries = [
-        ("AndroidManifest.xml", manifest_axml),
-        ("classes.dex", classes_dex),
-    ]
 
     mf_lines = ["Manifest-Version: 1.0", "Created-By: FF Launcher PoC Builder", ""]
     for name, content in entries:
@@ -501,12 +503,43 @@ def build_signed_apk(out_apk_path: str) -> None:
         sf_lines.append("")
     cert_sf = ("\r\n".join(sf_lines)).encode("utf-8")
 
+    sf_path = os.path.join(tmp_dir, "CERT.SF")
+    rsa_path = os.path.join(tmp_dir, "CERT.RSA")
+    with open(sf_path, "wb") as f:
+        f.write(cert_sf)
+    subprocess.run(
+        [
+            OPENSSL_EXE, "cms", "-sign",
+            "-in", sf_path, "-signer", crt_path, "-inkey", key_path,
+            "-outform", "DER", "-out", rsa_path, "-binary", "-noattr", "-md", "sha256",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    with open(rsa_path, "rb") as f:
+        cert_rsa = f.read()
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, content in entries:
+            zf.writestr(name, content)
+        zf.writestr("META-INF/MANIFEST.MF", manifest_mf)
+        zf.writestr("META-INF/CERT.SF", cert_sf)
+        zf.writestr("META-INF/CERT.RSA", cert_rsa)
+    return buf.getvalue()
+
+
+def build_signed_apk(out_apk_path: str) -> None:
+    import json
+
+    base_manifest = build_manifest_axml(None)
+    classes_dex = build_minimal_dex()
+    split_x86_manifest = build_manifest_axml("config.en")
+    split_arm_manifest = build_manifest_axml("config.arm64_v8a")
+
     with tempfile.TemporaryDirectory() as tmp:
         key_path = os.path.join(tmp, "test.key")
         crt_path = os.path.join(tmp, "test.crt")
-        sf_path = os.path.join(tmp, "CERT.SF")
-        rsa_path = os.path.join(tmp, "CERT.RSA")
-
         subprocess.run(
             [
                 OPENSSL_EXE, "req", "-x509", "-newkey", "rsa:2048",
@@ -516,29 +549,79 @@ def build_signed_apk(out_apk_path: str) -> None:
             check=True,
             capture_output=True,
         )
-        with open(sf_path, "wb") as f:
-            f.write(cert_sf)
-        subprocess.run(
-            [
-                OPENSSL_EXE, "cms", "-sign",
-                "-in", sf_path, "-signer", crt_path, "-inkey", key_path,
-                "-outform", "DER", "-out", rsa_path, "-binary", "-noattr", "-md", "sha256",
-            ],
-            check=True,
-            capture_output=True,
-        )
-        with open(rsa_path, "rb") as f:
-            cert_rsa = f.read()
 
-    os.makedirs(os.path.dirname(os.path.abspath(out_apk_path)), exist_ok=True)
-    with zipfile.ZipFile(out_apk_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("AndroidManifest.xml", manifest_axml)
-        zf.writestr("classes.dex", classes_dex)
-        zf.writestr("META-INF/MANIFEST.MF", manifest_mf)
-        zf.writestr("META-INF/CERT.SF", cert_sf)
-        zf.writestr("META-INF/CERT.RSA", cert_rsa)
+        base_bytes = _sign_and_pack_apk(
+            [("AndroidManifest.xml", base_manifest), ("classes.dex", classes_dex)],
+            key_path,
+            crt_path,
+            tmp,
+        )
+        split_en_bytes = _sign_and_pack_apk(
+            [("AndroidManifest.xml", split_x86_manifest), ("assets/lang_en.txt", b"en-US\n")],
+            key_path,
+            crt_path,
+            tmp,
+        )
+        split_arm_bytes = _sign_and_pack_apk(
+            [("AndroidManifest.xml", split_arm_manifest), ("lib/arm64-v8a/libarmonly.so", b"\x7fELF")],
+            key_path,
+            crt_path,
+            tmp,
+        )
+
+    out_dir = os.path.dirname(os.path.abspath(out_apk_path))
+    os.makedirs(out_dir, exist_ok=True)
+    with open(out_apk_path, "wb") as f:
+        f.write(base_bytes)
+
+    obb_rel = "Android/obb/com.fflauncher.poctest/main.1.com.fflauncher.poctest.obb"
+    split_xapk_path = os.path.join(out_dir, "ff-poc-split.xapk")
+    xapk_manifest = {
+        "xapk_version": 2,
+        "package_name": "com.fflauncher.poctest",
+        "name": "FF PoC Split Test",
+        "version_code": 1,
+        "version_name": "1.0.0",
+        "min_sdk_version": "24",
+        "split_apks": [
+            {"file": "com.fflauncher.poctest.apk", "id": "base"},
+            {"file": "config.en.apk", "id": "config.en"},
+        ],
+        "expansions": [
+            {
+                "file": obb_rel,
+                "install_location": "EXTERNAL_STORAGE",
+                "install_path": obb_rel,
+            }
+        ],
+    }
+    with zipfile.ZipFile(split_xapk_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("manifest.json", json.dumps(xapk_manifest, indent=2).encode("utf-8"))
+        zf.writestr("com.fflauncher.poctest.apk", base_bytes)
+        zf.writestr("config.en.apk", split_en_bytes)
+        zf.writestr(obb_rel, b"FF_LAUNCHER_OBB_TEST_PAYLOAD_001\n" * 32)
+
+    arm_xapk_path = os.path.join(out_dir, "ff-poc-arm-blocked.xapk")
+    arm_manifest = {
+        "xapk_version": 2,
+        "package_name": "com.fflauncher.poctest",
+        "name": "FF PoC ARM Blocked Test",
+        "version_code": 1,
+        "version_name": "1.0.0",
+        "min_sdk_version": "24",
+        "split_apks": [
+            {"file": "com.fflauncher.poctest.apk", "id": "base"},
+            {"file": "config.arm64_v8a.apk", "id": "config.arm64_v8a"},
+        ],
+    }
+    with zipfile.ZipFile(arm_xapk_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("manifest.json", json.dumps(arm_manifest, indent=2).encode("utf-8"))
+        zf.writestr("com.fflauncher.poctest.apk", base_bytes)
+        zf.writestr("config.arm64_v8a.apk", split_arm_bytes)
 
     print(f"Built signed test APK: {out_apk_path} ({os.path.getsize(out_apk_path)} bytes)")
+    print(f"Built signed XAPK split: {split_xapk_path} ({os.path.getsize(split_xapk_path)} bytes)")
+    print(f"Built ARM-blocked XAPK: {arm_xapk_path} ({os.path.getsize(arm_xapk_path)} bytes)")
 
 
 if __name__ == "__main__":
