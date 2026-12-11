@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** **Phase 04A — Google Play & Free Fire Feasibility Completed** (`docs/PHASE_04A_FEASIBILITY_REPORT.md`); **Checkpoint Active** awaiting approval for **Phase 04B** (Prerequisite Fix First + Split APK Engine)
+**Current Phase:** Phases 00–04 (`04A` Feasibility + `04B` Split APK/APKS/XAPK & Runtime Prerequisite Remediation) **Completed & Verified**; Ready for **Phase 05 — Gaming Controls** (while `Free Fire` / `Google Play` remain honestly **Blocked/Excluded** due to missing ARM64 native bridge & GMS MADA licensing)
 
 ## Completed & Verified Milestones
 
@@ -21,10 +21,15 @@
 - **Phase 04A — Google Play, Free Fire & Runtime Re-Verification (`Completed & Verified Report`)**
   - Authored [PHASE_04A_FEASIBILITY_REPORT.md](./docs/PHASE_04A_FEASIBILITY_REPORT.md): confirmed WHPX Android 14 `gfxstream` boot (`22.33 s`), `57.8 ms` ADB shell roundtrip, Vulkan 1.3 + GLES 3.1, and valid APK (`org.fdroid.fdroid`) install/launch (`pid=2145` after 3s)/reboot persistence/uninstall; confirmed zero GMS packages (`pm list packages`) and zero ARM translation (`ro.dalvik.vm.native.bridge=0`).
   - **Caught Runtime Prerequisite Regression/Gap:** Re-running `phase01_runtime_e2e` failed at `phase01_runtime_e2e.rs:106` because [build_test_apk.py](./scripts/build_test_apk.py#L396-L408) writes DEX `map_list` out of ascending offset order (`code_item` `0x16c` before `string_data` `0xfc`), causing Android 14 ART `DexFile.openDexFileNative` crash (`Out of order map item`). Fix queued as Step 04B-0 before any Phase 04B package/game testing.
+- **Phase 04B — Runtime Prerequisite Fix & Split Package Support (`Completed & Verified`)**
+  - **Prerequisite Remediation (`Step 04B-0`):** Fixed out-of-order DEX `map_list` offsets (`0x2002` before `0x2001`) in [build_test_apk.py](./scripts/build_test_apk.py), regenerated valid v1-signed [ff-poc-test.apk](./tests/fixtures/ff-poc-test.apk), and hardened [phase01_runtime_e2e.rs](./apps/desktop/src-tauri/tests/phase01_runtime_e2e.rs) to assert sustained (`> 2s`) process liveness; re-verified all 4 WHPX cycles (`pid=2057`, `111.75 s`).
+  - **Streaming Safe `.apk`/`.apks`/`.xapk` Engine ([ff-apk-manager](./crates/ff-apk-manager/src/lib.rs)):** Replaced full-file buffer loads with bounded seek-based ZIP/Zip64 CD streaming, symlink/traversal/zip-bomb guards, split `package_name` & signature consistency validation, OBB `Android/obb/<pkg>/` sanitization, GMS dependency hints, and RAII `ScopedTempDir` cleanup (`4` unit tests).
+  - **Atomic Multi-Split Installer & Honest UI ([ff-android-manager](./crates/ff-android-manager/src/lib.rs), [download_manager.rs](./apps/desktop/src-tauri/src/download_manager.rs), [DownloadsView.tsx](./apps/desktop/src/views/DownloadsView.tsx), [StoreView.tsx](./apps/desktop/src/views/StoreView.tsx)):** Added `supported_abis()`, `api_level()`, `has_native_bridge()`, `has_package()`, `install_multiple_apks`, `deploy_obb_files`, `install_package_bundle`, and `install_local_package` IPC with 2-step confirmation + honest ARM64/GMS notices; verified live end-to-end (`phase04_split_xapk_obb_and_arm_block_e2e`, `pid=2070`, `arm_block=true`, `33.66 s`).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 04B (Next — Prerequisite Fix First):** Fix `build_test_apk.py` DEX ordering & pass all 4 `phase01_runtime_e2e` cycles (`>2s` sustained launch check), add streaming/safe `.apks` & `.xapk` bundle inspection + `adb install-multiple`/OBB support, and maintain honest GMS/ARM-translation compatibility gates for Free Fire / Free Fire MAX.
-- **Phases 05–09:** Gaming controls & keymaps, `My Games` guest PM sync, Performance Center (`Low Resource`/`Custom` migration & live telemetry), WCAG 2.2 AA audit, final QA & Authenticode-signed installer release.
+- **Phase 05 (Next):** Gaming controls & SQLite-persisted keymaps/mouse bindings + FPS/resolution/sensitivity profiles.
+- **Phases 06–09:** `My Games` live guest PM sync (`pm list packages`), Performance Center (`Low Resource`/`Custom` migration & live telemetry), WCAG 2.2 AA audit, final QA & Authenticode-signed installer release.
+- **Platform Constraints Documented in Phase 04A:** Commercial GMS (`Play Store`) distribution & ARM64-only protected games (`com.dts.freefireth`, `com.dts.freefiremax`) remain **Blocked** unless legally distributable ARM64 translation / native `x86_64` builds and authorized licensing are obtained.

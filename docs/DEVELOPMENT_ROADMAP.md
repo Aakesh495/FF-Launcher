@@ -9,8 +9,8 @@
 | 4 | Android Runtime PoC (Phase 01 Foundation) | Completed | Pure-64-bit AOSP 14 (`sdk_phone64_x86_64`) boots to `sys.boot_completed=1` (`22.75–29.23 s`) under WHPX + hardware `gfxstream` (`AMD Radeon` ES 3.1 / Vulkan 1.3), QMP, ADB `device`, live `ff-poc-test.apk` install/launch/uninstall, and 3-cycle restart + forced crash recovery verified |
 | 5 | FF Runtime Engine & Dashboard (Phase 02) | Completed | Event-driven `RuntimeCoordinator` wired to Dashboard `START`/`STOP`/`RESTART`, 7-step boot progress, ADB status, Win32 Qt display/borderless fullscreen toggle (`30.42 s` E2E), error recovery, and WCAG keyboard/reduced-motion upgrades |
 | 6 | FF Store (Phase 03) | Completed | Paginated TTL-cached catalogue (`StoreCatalogueCache`), artwork metadata, throttled event-driven HTTP `Range` downloader, Pause/Resume/Retry/Cancel, SQLite persistence, and live HTTPS SHA-256 verification (`org.fdroid.fdroid`, `13.61 s`) |
-| 7 | Download & APK Manager | Core Implemented | `ff-apk-manager` (standard `.apk`) & `ff-downloads` resumable HTTPS; split APKs later |
-| 8 | Gaming Center | Pending | `My Games` launch flow & Free Fire real-runtime compatibility gate |
+| 7 | Download & APK Manager (Phase 04A/B) | Completed | Remediated `ff-poc-test.apk` DEX order (`111.75 s` 4-cycle gate), streaming `.apk`/`.apks`/`.xapk` inspector, OBB validation, atomic `adb install-multiple`, and honest GMS/ARM64 blocking (`phase04_split_xapk_obb_and_arm_block_e2e`) |
+| 8 | Gaming Center & Controls | Next (Phase 05) | Keyboard/mouse control profiles & `My Games` guest PM sync; Free Fire/MAX blocked pending legal ARM64 bridge + GMS |
 | 9 | Performance Engine | Core Implemented | `ff-performance` Win32 hardware tiering, GPU adapter probe, clamping, adaptive cadence |
 | 10 | Optional Account System | In Progress | `ff-accounts` Guest mode + Windows DPAPI token protection; cloud sync API pending |
 | 11 | QA & Compatibility | Pending | End-to-end runtime, security, recovery, low-spec PC test matrix |
