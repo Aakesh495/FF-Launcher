@@ -799,6 +799,7 @@ dependencies = [
 name = "ff-android-manager"
 version = "0.1.0"
 dependencies = [
+ "ff-apk-manager",
  "ff-core",
  "ff-diagnostics",
  "serde",
@@ -812,6 +813,7 @@ dependencies = [
  "ff-core",
  "flate2",
  "serde",
+ "serde_json",
  "sha2",
 ]
 
