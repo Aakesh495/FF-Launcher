@@ -13,6 +13,88 @@ use ff_runtime_api::{GraphicsBackend, RuntimeBackend, RuntimeLifecycleState, Run
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VmDriveFormat {
+    Qcow2,
+    Raw,
+}
+
+impl VmDriveFormat {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Qcow2 => "qcow2",
+            Self::Raw => "raw",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VmDriveSpec {
+    pub path: PathBuf,
+    pub format: VmDriveFormat,
+    pub readonly: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeManifest {
+    pub runtime_id: String,
+    pub version: String,
+    pub android_api_level: u32,
+    pub abi: String,
+    pub backend_kind: String,
+    pub image_sha256: String,
+}
+
+impl RuntimeManifest {
+    pub fn load_and_validate(path: &Path) -> CoreResult<Self> {
+        let content = std::fs::read_to_string(path).map_err(|err| {
+            AppError::filesystem(format!(
+                "failed to read runtime manifest {}: {err}",
+                path.display()
+            ))
+        })?;
+        let manifest: Self = serde_json::from_str(&content)
+            .map_err(|err| AppError::validation(format!("invalid runtime manifest JSON: {err}")))?;
+        if manifest.runtime_id.trim().is_empty() {
+            return Err(AppError::validation("runtimeId cannot be empty"));
+        }
+        if manifest.android_api_level < 29 {
+            return Err(AppError::validation("androidApiLevel must be >= 29"));
+        }
+        if manifest.abi != "x86_64" {
+            return Err(AppError::validation("runtime ABI must be x86_64"));
+        }
+        if manifest.backend_kind != "qemu-whpx" {
+            return Err(AppError::validation("backendKind must be qemu-whpx"));
+        }
+        if manifest.image_sha256.len() != 64
+            || !manifest
+                .image_sha256
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err(AppError::validation(
+                "imageSha256 must be 64 lowercase hexadecimal characters",
+            ));
+        }
+        Ok(manifest)
+    }
+}
+
+/// Checks whether a local pure-64-bit AOSP bundle or PoC runtime image is provisioned.
+pub fn has_provisioned_x86_64_runtime(runtimes_dir: &Path) -> bool {
+    let aosp14_dir = runtimes_dir.join("android-14-x86_64").join("x86_64");
+    let custom_dir = runtimes_dir.join("ff-aosp-x86_64");
+    let poc_dir = runtimes_dir.join("poc");
+    (aosp14_dir.join("kernel-ranchu").is_file() && aosp14_dir.join("system.img").is_file())
+        || custom_dir.join("runtime-manifest.json").is_file()
+        || poc_dir.join("android-x86_64-9.0-r2.iso").is_file()
+        || poc_dir.join("kernel").is_file()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QemuLaunchConfig {
@@ -22,10 +104,42 @@ pub struct QemuLaunchConfig {
     pub graphics_backend: GraphicsBackend,
     pub disk_path: Option<PathBuf>,
     pub iso_path: Option<PathBuf>,
+    #[serde(default)]
+    pub kernel_path: Option<PathBuf>,
+    #[serde(default)]
+    pub initrd_path: Option<PathBuf>,
+    #[serde(default)]
+    pub kernel_append: Option<String>,
+    #[serde(default)]
+    pub serial_port: Option<u16>,
+    #[serde(default)]
+    pub extra_drives: Vec<VmDriveSpec>,
     pub qmp_port: u16,
     pub adb_host_port: u16,
     pub headless: bool,
     pub enable_audio: bool,
+}
+
+impl Default for QemuLaunchConfig {
+    fn default() -> Self {
+        Self {
+            instance_id: "default-x86_64".to_string(),
+            vcpu_count: 4,
+            memory_mb: 2048,
+            graphics_backend: GraphicsBackend::Auto,
+            disk_path: None,
+            iso_path: None,
+            kernel_path: None,
+            initrd_path: None,
+            kernel_append: None,
+            serial_port: None,
+            extra_drives: Vec::new(),
+            qmp_port: 4444,
+            adb_host_port: 5555,
+            headless: true,
+            enable_audio: false,
+        }
+    }
 }
 
 impl QemuLaunchConfig {
@@ -40,14 +154,55 @@ impl QemuLaunchConfig {
         if self.qmp_port == 0 || self.adb_host_port == 0 {
             return Err(AppError::validation("ports must be non-zero"));
         }
+        if self.serial_port == Some(0) {
+            return Err(AppError::validation("serial_port must be non-zero when set"));
+        }
+        if let Some(kernel) = &self.kernel_path {
+            validate_non_empty_binary(kernel, "kernel image")?;
+        }
+        if let Some(initrd) = &self.initrd_path {
+            validate_non_empty_binary(initrd, "initrd/ramdisk image")?;
+        }
+        if let Some(append) = &self.kernel_append {
+            if append.contains('\0') || append.contains('\n') || append.contains('\r') {
+                return Err(AppError::validation(
+                    "kernel_append contains disallowed control characters",
+                ));
+            }
+        }
         if let Some(disk) = &self.disk_path {
             validate_qcow2_image(disk)?;
+        }
+        for drive in &self.extra_drives {
+            match drive.format {
+                VmDriveFormat::Qcow2 => validate_qcow2_image(&drive.path)?,
+                VmDriveFormat::Raw => validate_non_empty_binary(&drive.path, "raw block image")?,
+            }
         }
         if let Some(iso) = &self.iso_path {
             validate_iso_image(iso)?;
         }
         Ok(())
     }
+}
+
+fn validate_non_empty_binary(path: &Path, label: &str) -> CoreResult<()> {
+    if !path.is_file() {
+        return Err(AppError::filesystem(format!(
+            "{label} does not exist: {}",
+            path.display()
+        )));
+    }
+    let len = std::fs::metadata(path)
+        .map_err(|err| AppError::filesystem(format!("failed to stat {label}: {err}")))?
+        .len();
+    if len < 512 {
+        return Err(AppError::validation(format!(
+            "corrupt or truncated {label} ({len} bytes): {}",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 fn validate_qcow2_image(disk: &Path) -> CoreResult<()> {
@@ -124,7 +279,7 @@ pub fn build_qemu_args(cfg: &QemuLaunchConfig) -> CoreResult<Vec<String>> {
         "-machine".to_string(),
         "q35,accel=whpx,kernel-irqchip=off".to_string(),
         "-cpu".to_string(),
-        "qemu64".to_string(),
+        "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt".to_string(),
         "-smp".to_string(),
         cfg.vcpu_count.to_string(),
         "-m".to_string(),
@@ -143,6 +298,23 @@ pub fn build_qemu_args(cfg: &QemuLaunchConfig) -> CoreResult<Vec<String>> {
         "-qmp".to_string(),
         format!("tcp:127.0.0.1:{},server=on,wait=off", cfg.qmp_port),
     ];
+
+    if let Some(serial_port) = cfg.serial_port {
+        args.extend([
+            "-serial".to_string(),
+            format!("tcp:127.0.0.1:{serial_port},server=on,wait=off"),
+        ]);
+    }
+
+    if let Some(kernel) = &cfg.kernel_path {
+        args.extend(["-kernel".to_string(), kernel.display().to_string()]);
+    }
+    if let Some(initrd) = &cfg.initrd_path {
+        args.extend(["-initrd".to_string(), initrd.display().to_string()]);
+    }
+    if let Some(append) = &cfg.kernel_append {
+        args.extend(["-append".to_string(), append.clone()]);
+    }
 
     if cfg.headless {
         args.extend([
@@ -187,6 +359,19 @@ pub fn build_qemu_args(cfg: &QemuLaunchConfig) -> CoreResult<Vec<String>> {
         args.extend([
             "-drive".to_string(),
             format!("if=virtio,file={},format=qcow2", disk.display()),
+        ]);
+    }
+
+    for drive in &cfg.extra_drives {
+        let readonly_opt = if drive.readonly { ",readonly=on" } else { "" };
+        args.extend([
+            "-drive".to_string(),
+            format!(
+                "if=virtio,file={},format={}{}",
+                drive.path.display(),
+                drive.format.as_str(),
+                readonly_opt
+            ),
         ]);
     }
 
@@ -247,6 +432,29 @@ impl QemuImgManager {
 
     pub fn create_qcow2(&self, target: &Path, size_mb: u32) -> CoreResult<()> {
         self.create_qcow2_checked(target, size_mb, 16)
+    }
+
+    /// Reuses an existing valid writable `qcow2` userdata disk across restarts, or creates
+    /// a new one when absent (`Ok(true)` if newly created, `Ok(false)` if preserved).
+    pub fn ensure_persistent_userdata_qcow2(
+        &self,
+        target: &Path,
+        size_mb: u32,
+    ) -> CoreResult<bool> {
+        if target.exists() {
+            validate_qcow2_image(target)?;
+            return Ok(false);
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|err| {
+                AppError::filesystem(format!(
+                    "failed creating runtime disk dir {}: {err}",
+                    parent.display()
+                ))
+            })?;
+        }
+        self.create_qcow2(target, size_mb)?;
+        Ok(true)
     }
 
     pub fn create_qcow2_checked(
@@ -677,12 +885,11 @@ mod tests {
             vcpu_count: 2,
             memory_mb: 1024,
             graphics_backend: GraphicsBackend::Auto,
-            disk_path: None,
-            iso_path: None,
             qmp_port: 4444,
             adb_host_port: 5555,
             headless: true,
             enable_audio: false,
+            ..QemuLaunchConfig::default()
         };
         assert!(build_qemu_args(&bad).is_err());
 
@@ -692,7 +899,46 @@ mod tests {
         };
         let args = build_qemu_args(&good).expect("valid args");
         assert!(args.iter().any(|a| a.contains("accel=whpx")));
+        assert!(!args.iter().any(|a| a.contains("accel=tcg")));
+        assert!(args
+            .iter()
+            .any(|a| a == "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt"));
         assert!(args.iter().any(|a| a.contains("hostfwd=tcp:127.0.0.1:5555-:5555")));
+    }
+
+    #[test]
+    fn validates_runtime_manifest_and_persistent_userdata() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ff_manifest_{nonce}"));
+        fs::create_dir_all(&dir).unwrap();
+
+        let manifest_path = dir.join("runtime-manifest.json");
+        fs::write(
+            &manifest_path,
+            r#"{
+              "runtimeId": "ff-aosp-x86_64",
+              "version": "0.4.0",
+              "androidApiLevel": 34,
+              "abi": "x86_64",
+              "backendKind": "qemu-whpx",
+              "imageSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }"#,
+        )
+        .unwrap();
+        let manifest = RuntimeManifest::load_and_validate(&manifest_path).expect("valid manifest");
+        assert_eq!(manifest.android_api_level, 34);
+        assert_eq!(manifest.abi, "x86_64");
+
+        if let Ok(mgr) = QemuImgManager::discover() {
+            let ud = dir.join("nested").join("userdata.qcow2");
+            assert!(mgr.ensure_persistent_userdata_qcow2(&ud, 64).expect("create new"));
+            assert!(!mgr.ensure_persistent_userdata_qcow2(&ud, 64).expect("reuse existing"));
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -745,11 +991,11 @@ mod tests {
             memory_mb: 128,
             graphics_backend: GraphicsBackend::SwiftShaderFallback,
             disk_path: Some(bad_qcow.clone()),
-            iso_path: None,
             qmp_port: 4444,
             adb_host_port: 5555,
             headless: true,
             enable_audio: false,
+            ..QemuLaunchConfig::default()
         };
         assert!(base.validate().is_err());
 
@@ -778,12 +1024,11 @@ mod tests {
                 vcpu_count: 1,
                 memory_mb: 128,
                 graphics_backend: GraphicsBackend::SwiftShaderFallback,
-                disk_path: None,
-                iso_path: None,
                 qmp_port,
                 adb_host_port: adb_port,
                 headless: true,
                 enable_audio: false,
+                ..QemuLaunchConfig::default()
             })
             .expect("QEMU WHPX start");
 
@@ -807,12 +1052,11 @@ mod tests {
             vcpu_count: 1,
             memory_mb: 128,
             graphics_backend: GraphicsBackend::SwiftShaderFallback,
-            disk_path: None,
-            iso_path: None,
             qmp_port: allocate_ephemeral_port().expect("qmp port"),
             adb_host_port: allocate_ephemeral_port().expect("adb port"),
             headless: true,
             enable_audio: false,
+            ..QemuLaunchConfig::default()
         };
 
         // Cycle 1: start & verify QMP

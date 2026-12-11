@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ff_core::{logging, AppPaths};
 use ff_database::Database;
-use ff_vm_manager::QemuWhpxSupervisor;
+use ff_vm_manager::{has_provisioned_x86_64_runtime, QemuWhpxSupervisor};
 use tracing::{error, info, warn};
 
 pub struct AppState {
@@ -51,9 +51,7 @@ pub fn run() {
         "starting FF Launcher desktop shell"
     );
 
-    let poc_iso = paths.runtimes_dir.join("poc").join("android-x86_64-9.0-r2.iso");
-    let poc_kernel = paths.runtimes_dir.join("poc").join("kernel");
-    let has_image = poc_iso.is_file() || poc_kernel.is_file();
+    let has_image = has_provisioned_x86_64_runtime(&paths.runtimes_dir);
 
     let state = AppState {
         paths,
