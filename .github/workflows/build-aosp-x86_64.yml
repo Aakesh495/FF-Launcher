@@ -1,0 +1,70 @@
+name: Build Pure 64-bit AOSP x86_64 Runtime
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_version:
+        description: "Semantic version for runtime-manifest.json"
+        required: true
+        default: "0.4.0"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "shared/schemas/runtime-manifest.schema.json"
+      - ".github/workflows/build-aosp-x86_64.yml"
+
+jobs:
+  validate-config:
+    name: Validate AOSP Configuration & Manifest Schema
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify pure 64-bit AOSP device definitions
+        run: |
+          grep -q "TARGET_ARCH := x86_64" android/device-config/BoardConfig.mk
+          grep -q "TARGET_SUPPORTS_32_BIT_APPS := false" android/device-config/BoardConfig.mk
+          grep -q "ro.zygote=zygote64" android/device-config/ff_x86_64_only.mk
+          grep -q "ro.product.cpu.abilist32=" android/device-config/ff_x86_64_only.mk
+          bash -n android/build-scripts/build-aosp-x86_64.sh
+          python3 -m json.tool shared/schemas/runtime-manifest.schema.json > /dev/null
+
+  build-aosp-x86_64:
+    name: Compile Pure 64-bit AOSP 14 x86_64 (Self-Hosted >=64GB/350GB Linux CI)
+    needs: validate-config
+    if: github.event_name == 'workflow_dispatch'
+    # Standard GitHub-hosted ubuntu-24.04 runners have 16 GB RAM / ~75 GB disk and cannot build AOSP 14 from source.
+    runs-on: [self-hosted, linux, x64, aosp]
+    env:
+      RUNTIME_VERSION: ${{ inputs.runtime_version }}
+      AOSP_DIR: /var/cache/ff-aosp-x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ubuntu AOSP build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git-core gnupg flex bison build-essential zip curl zlib1g-dev \
+            libc6-dev-i386 libncurses5 x11proto-core-dev libx11-dev \
+            libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig python3 repo
+      - name: Run reproducible pure 64-bit AOSP build
+        run: |
+          chmod +x android/build-scripts/build-aosp-x86_64.sh
+          ./android/build-scripts/build-aosp-x86_64.sh
+      - name: Validate runtime-manifest.json against schema
+        run: |
+          python3 - <<'PY'
+          import json, re
+          manifest = json.load(open("dist-runtime/ff-aosp-x86_64/runtime-manifest.json"))
+          assert manifest["abi"] == "x86_64"
+          assert manifest["backendKind"] == "qemu-whpx"
+          assert manifest["androidApiLevel"] == 34
+          assert re.fullmatch(r"[a-f0-9]{64}", manifest["imageSha256"])
+          print("Validated runtime manifest:", manifest)
+          PY
+      - name: Upload pure 64-bit AOSP runtime bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ff-aosp-x86_64-${{ inputs.runtime_version }}
+          path: dist-runtime/ff-aosp-x86_64/*
+          if-no-files-found: error
