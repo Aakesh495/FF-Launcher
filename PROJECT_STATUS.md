@@ -1,7 +1,7 @@
 # FF Launcher — Project Status
 
 **Last Updated:** 2026-12-11  
-**Current Phase:** Phases 00–06 (**06 — My Games**) **Completed & Verified**; Ready for **Phase 07 — Performance Center**
+**Current Phase:** Phases 00–07 (**07 — Performance Center**) **Completed & Verified**; Ready for **Phase 08 — Code Quality & Accessibility**
 
 ## Completed & Verified Milestones
 
@@ -33,11 +33,15 @@
   - **Batched Guest Package Sync & Running Process Detection ([ff-android-manager](./crates/ff-android-manager/src/lib.rs)):** Added single-call `list_third_party_packages_detailed()` combining `pm list packages -3`, `ps -A -o PID,NAME`, and filtered `dumpsys package` (`parse_batched_guest_packages_output`, `GuestPackageInfo`).
   - **Single-Transaction Library Sync, Update Detection & Launch History ([ff-database](./crates/ff-database/src/lib.rs), [models.rs](./crates/ff-database/src/models.rs)):** Added `sync_guest_installed_packages`, `ensure_game_record_for_package`, `list_library_games`, `record_game_launch`, and `list_launch_history` (`LibraryGameRecord`, `LaunchHistoryRecord`), strictly excluding un-downloaded / un-installed dummy catalogue rows.
   - **Real Launch, Update, Stop & Uninstall Library UI ([commands.rs](./apps/desktop/src-tauri/src/commands.rs), [LibraryView.tsx](./apps/desktop/src/views/LibraryView.tsx), [DashboardView.tsx](./apps/desktop/src/views/DashboardView.tsx)):** Added `sync_and_list_my_games`, `launch_installed_game` (verifies `has_package`, applies game-specific control profile + focus, launches real activity, logs PID), `stop_running_game`, `uninstall_installed_game`, and `update_installed_game`; verified live end-to-end (`phase06_live_my_games_pm_sync_play_and_uninstall_e2e`: `batched_sync_ms=1284`, `running_pid=Some(2056)`, `uninstall_sync=ok`, `36.70 s`).
+- **Phase 07 — Performance Center (`Completed & Verified`)**
+  - **Custom Profile Schema & Host-Protected Clamping ([003_performance_custom.sql](./crates/ff-database/migrations/003_performance_custom.sql), [ff-runtime-api](./crates/ff-runtime-api/src/lib.rs), [ff-performance](./crates/ff-performance/src/lib.rs)):** Added `PerformanceProfile::Custom` alongside `Low Resource (Potato)`, `Balanced`, and `Performance`, persistent `custom_vcpu_count`, `custom_memory_mb`, and `custom_fps_cap` columns with SQLite migration v3 & validation (`1..=32` vCPU, `512..=32768` MB, `15..=144` FPS), and wired `assess_hardware_with_override` into `runtime_controller.rs` (`8 vCPU` / `7855 MB` safe host clamp on `16T` / `15711 MB` Ryzen 7 5825U).
+  - **Win32 System, Launcher & Runtime Tree Telemetry ([ff-performance](./crates/ff-performance/src/lib.rs), [commands.rs](./apps/desktop/src-tauri/src/commands.rs)):** Added `collect_live_telemetry` (`get_live_telemetry` IPC) using native Win32 APIs (`GetSystemTimes`, `GlobalMemoryStatusEx`, `GetSystemPowerStatus`, `GetCurrentProcess` + `K32GetProcessMemoryInfo`, `CreateToolhelp32Snapshot` + `GetProcessTimes`) with zero child-process spawning (`192.57 ms` snapshot), adaptive cadence (`Active = 1500 ms`, `Background = 7000 ms`, `Idle = None`), and honest `"Unavailable"` boundaries for non-admin CPU die temp / GPU % sensors.
+  - **Performance Center UI & Live WHPX Verification ([PerformanceView.tsx](./apps/desktop/src/views/PerformanceView.tsx), [ProfileSelector.tsx](./apps/desktop/src/components/ProfileSelector.tsx)):** Implemented lazy `15.79 kB` Performance Center view with live telemetry cards, adaptive cadence switcher, `Custom` resource inputs, and SQLite profile save; verified live end-to-end (`phase07_performance_center_telemetry_and_clamping_e2e`: `host_cpu=38.7%`, `launcher_mb=10.2`, `vm_pid=24404`, `vm_cpu=31.0%`, `vm_ws=2665.1MB`, `vm_commit=4299.0MB`, `34.27 s`).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
 ## Remaining Future Phase Scope (`Not Tested` Until Assigned Phase)
 
-- **Phase 07 (Next):** Performance Center (`Balanced` / `Performance` / `Low Resource` / `Custom` schema migration, live Win32 CPU/RAM/GPU/thermal & runtime VM resource monitoring, adaptive cadence).
-- **Phases 08–09:** Full WCAG 2.2 AA + Rust quality audit, before/after benchmarks, and Authenticode-signed production release.
+- **Phase 08 (Next):** Full WCAG 2.2 AA accessibility audit & codebase-wide Rust quality / `expect`/`unwrap` cleanup across all desktop/UI flows.
+- **Phase 09:** Clean installation, long-duration soak testing, security checks, full before/after benchmark report, and Authenticode-signed Windows production installer (`MSI` / `NSIS`).
 - **Platform Constraints Documented in Phase 04A:** Commercial GMS (`Play Store`) distribution & ARM64-only protected games (`com.dts.freefireth`, `com.dts.freefiremax`) remain **Blocked** unless legally distributable ARM64 translation / native `x86_64` builds and authorized licensing are obtained.

@@ -65,3 +65,19 @@ All figures below were measured directly on `D:\Aakesh\H-Launcher` (`v0.1.0` rel
 ## 3. Benchmarking Discipline
 - Every optimization claim in Phases 01–09 must record hardware spec, Windows build, Android build ID, QEMU version, rendering backend, resolution, workload, exact measurement script/method, and **Before vs After** delta.
 - Missing hardware sensors (e.g., per-GPU VRAM/temperature on drivers without standard telemetry) must display `"Unavailable"` honestly. Never invent FPS estimates or fake acceleration flags.
+
+---
+
+## 4. Phase 07 Empirical Telemetry & Clamping Measurements (2026-12-11)
+
+Measured via `phase07_performance_center_telemetry_and_clamping_e2e` on host hardware (HP 15-fc0533AU, AMD Ryzen 7 5825U `16T`, `15,711 MB` RAM, Windows 11 `x64`, `emulator.exe` v37.4.3.0 / QEMU + WHPX + `gfxstream`):
+
+| Metric | Measured Value | Notes |
+|---|---|---|
+| **Custom Clamp Guard (`32 vCPU / 32768 MB / 90 FPS`)** | `8 vCPU`, `7,855 MB`, `90 FPS` | Reserves >= 2 host threads and safe host Windows RAM headroom |
+| **Live Telemetry Snapshot Cost (`Active`, Win32 APIs)** | `192.57 ms` | Zero child-process spawning (`GetSystemTimes` + `Toolhelp32` + `GetProcessTimes`) |
+| **Host CPU / RAM During Booted VM** | `38.7%` CPU, `12,201 / 15,711 MB` RAM | Collected cleanly over `1500 ms` active delta window |
+| **Launcher Desktop Process Memory (`phase07_performance_e2e`)** | `10.2 MB` Working Set (backend runner process) | Native Win32 `K32GetProcessMemoryInfo` |
+| **Android 14 WHPX VM Process Tree (`PID 24404`)** | `31.0%` CPU, `2,665.1 MB` WS, `4,299.0 MB` Commit | Aggregates `emulator` + `qemu-system-x86_64*` children |
+| **Power & Non-Admin Sensors** | `AC Power (No OS Power-Saver Throttling)` | `cpuTempCelsius = None`, `gpuUsagePercent = None` (reported honestly as `Unavailable`) |
+| **Frontend Lazy Chunk (`PerformanceView`)** | `15.79 kB` (`4.62 kB` gzip) | Zero polling timers instantiated when mode is `Idle` (`Paused`) |
