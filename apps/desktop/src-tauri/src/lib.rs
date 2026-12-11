@@ -96,6 +96,7 @@ pub fn run() {
             commands::list_downloads,
             commands::install_downloaded_apk,
             commands::inspect_apk_file,
+            commands::install_local_package,
             commands::get_hardware_assessment,
             commands::get_optional_account_status,
             commands::validate_android_package_id,

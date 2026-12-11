@@ -176,6 +176,15 @@ export interface StoreCatalogueResponseDto {
   entries: StoreEntryDto[];
 }
 
+export interface ObbExpansionInfoDto {
+  id: string | null;
+  fileName: string;
+  installLocation: string;
+  installPath: string;
+  compressedSizeBytes: number;
+  uncompressedSizeBytes: number;
+}
+
 export interface ApkInspectionReportDto {
   filePath: string;
   fileSizeBytes: number;
@@ -189,6 +198,10 @@ export interface ApkInspectionReportDto {
   supportedAbis: string[];
   hasV1Signature: boolean;
   hasV2OrV3SigBlock: boolean;
+  splitApkNames: string[];
+  obbExpansions: ObbExpansionInfoDto[];
+  hasGmsDependencyHint: boolean;
+  requiresArmTranslation: boolean;
   compatibility:
     | "compatible"
     | "compatible_with_limitations"
@@ -290,5 +303,6 @@ export const IPC_COMMANDS = {
   LIST_DOWNLOADS: "list_downloads",
   INSTALL_DOWNLOADED_APK: "install_downloaded_apk",
   INSPECT_APK_FILE: "inspect_apk_file",
+  INSTALL_LOCAL_PACKAGE: "install_local_package",
   GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
 } as const;

@@ -371,6 +371,21 @@ export async function installDownloadedApk(
   });
 }
 
+export async function installLocalPackage(
+  packagePath: string,
+  userConfirmed: boolean
+): Promise<StoreInstallResultDto> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Installing local packages requires the native Tauri desktop runtime."
+    );
+  }
+  return invoke<StoreInstallResultDto>(IPC_COMMANDS.INSTALL_LOCAL_PACKAGE, {
+    packagePath,
+    userConfirmed,
+  });
+}
+
 export async function subscribeDownloadProgress(
   handler: (record: DownloadRecordDto) => void
 ): Promise<UnlistenFn> {

@@ -2,6 +2,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use ff_apk_manager::{
+    stage_package_bundle_for_install, ApkInspectionReport, CompatibilityAssessment, PackageFormat,
+    StagedObbFile,
+};
 use ff_core::{AppError, CoreResult};
 use ff_diagnostics::find_tool_path;
 use serde::{Deserialize, Serialize};
@@ -277,6 +281,58 @@ impl AdbBridge {
         Ok(())
     }
 
+    /// Queries Android `ro.build.version.sdk` as an integer API level.
+    pub fn api_level(&self) -> CoreResult<u32> {
+        let raw = self.getprop("ro.build.version.sdk")?;
+        raw.trim().parse::<u32>().map_err(|err| {
+            AppError::runtime(format!("invalid guest ro.build.version.sdk '{raw}': {err}"))
+        })
+    }
+
+    /// Queries the guest's `ro.product.cpu.abilist` (falling back to `ro.product.cpu.abi`).
+    pub fn supported_abis(&self) -> CoreResult<Vec<String>> {
+        let raw = self.getprop("ro.product.cpu.abilist")?;
+        let mut abis: Vec<String> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        if abis.is_empty() {
+            let primary = self.getprop("ro.product.cpu.abi")?;
+            if !primary.trim().is_empty() {
+                abis.push(primary.trim().to_string());
+            }
+        }
+        Ok(abis)
+    }
+
+    /// Checks whether a native ARM translation bridge is enabled on the guest (`ro.dalvik.vm.native.bridge`).
+    pub fn has_native_bridge(&self) -> CoreResult<bool> {
+        let val = self.getprop("ro.dalvik.vm.native.bridge")?;
+        let trimmed = val.trim();
+        Ok(!trimmed.is_empty() && trimmed != "0")
+    }
+
+    /// Queries whether an exact package ID is registered with Android's PackageManager.
+    pub fn has_package(&self, package_name: &str) -> CoreResult<bool> {
+        let pkg = validate_package_name(package_name)?;
+        let output = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "pm", "list", "packages", pkg])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb pm list packages check failed: {err}")))?;
+        if !output.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb list packages error: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        let expected = format!("package:{pkg}");
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line.trim() == expected))
+    }
+
     pub fn list_packages(&self) -> CoreResult<Vec<String>> {
         let output = Command::new(&self.adb_path)
             .args(["-s", &self.serial, "shell", "pm", "list", "packages"])
@@ -323,12 +379,196 @@ impl AdbBridge {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if !output.status.success() || !stdout.contains("Success") {
             return Err(AppError::runtime(format!(
-                "adb install error: {}{}",
-                stdout.trim(),
-                stderr.trim()
+                "adb install error: {}",
+                summarize_install_failure(&stdout, &stderr)
             )));
         }
         Ok(())
+    }
+
+    /// Atomically installs a split-APK set (`adb install-multiple -r`) only when confirmed.
+    pub fn install_multiple_apks(&self, apk_paths: &[PathBuf], user_confirmed: bool) -> CoreResult<()> {
+        if !user_confirmed {
+            return Err(AppError::validation(
+                "split APK installation requires explicit user confirmation",
+            ));
+        }
+        if apk_paths.is_empty() {
+            return Err(AppError::validation("no APK payloads supplied for install-multiple"));
+        }
+        for path in apk_paths {
+            if !path.is_file() {
+                return Err(AppError::filesystem(format!(
+                    "split APK payload does not exist: {}",
+                    path.display()
+                )));
+            }
+        }
+
+        info!(
+            serial = %self.serial,
+            split_count = apk_paths.len(),
+            "installing verified split APK bundle via adb install-multiple"
+        );
+        let mut cmd = Command::new(&self.adb_path);
+        cmd.args(["-s", &self.serial, "install-multiple", "-r"]);
+        for path in apk_paths {
+            cmd.arg(path);
+        }
+        let output = cmd
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb install-multiple failed: {err}")))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !output.status.success() || !stdout.contains("Success") {
+            return Err(AppError::runtime(format!(
+                "adb install-multiple error: {}",
+                summarize_install_failure(&stdout, &stderr)
+            )));
+        }
+        Ok(())
+    }
+
+    /// Pushes validated `.obb` expansion files into `/sdcard/Android/obb/<pkg>/`.
+    pub fn deploy_obb_files(&self, package_name: &str, obbs: &[StagedObbFile]) -> CoreResult<()> {
+        if obbs.is_empty() {
+            return Ok(());
+        }
+        let pkg = validate_package_name(package_name)?;
+        let expected_prefix = format!("Android/obb/{pkg}/");
+        let guest_dir = format!("/sdcard/Android/obb/{pkg}");
+
+        let mkdir_out = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "mkdir", "-p", &guest_dir])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb mkdir OBB dir failed: {err}")))?;
+        if !mkdir_out.status.success() {
+            return Err(AppError::runtime(format!(
+                "failed preparing guest OBB directory {guest_dir}: {}",
+                String::from_utf8_lossy(&mkdir_out.stderr).trim()
+            )));
+        }
+
+        for obb in obbs {
+            if !obb.guest_rel_path.starts_with(&expected_prefix)
+                || obb.guest_rel_path.contains("..")
+                || obb.guest_rel_path.contains('\\')
+            {
+                return Err(AppError::validation(format!(
+                    "unsafe guest OBB destination rejected: {}",
+                    obb.guest_rel_path
+                )));
+            }
+            let file_leaf = obb
+                .guest_rel_path
+                .strip_prefix(&expected_prefix)
+                .unwrap_or_default();
+            if file_leaf.is_empty()
+                || file_leaf.contains('/')
+                || !file_leaf
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            {
+                return Err(AppError::validation(format!(
+                    "invalid guest OBB filename: {file_leaf}"
+                )));
+            }
+            let guest_target = format!("/sdcard/{}", obb.guest_rel_path);
+            let push_out = Command::new(&self.adb_path)
+                .args(["-s", &self.serial, "push"])
+                .arg(&obb.local_path)
+                .arg(&guest_target)
+                .output()
+                .map_err(|err| AppError::runtime(format!("adb push OBB failed: {err}")))?;
+            if !push_out.status.success() {
+                return Err(AppError::runtime(format!(
+                    "failed deploying OBB '{}': {}",
+                    obb.guest_rel_path,
+                    String::from_utf8_lossy(&push_out.stderr).trim()
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Inspects, compatibility-checks against live guest properties, stages safely, installs,
+    /// verifies `pm list packages`, and deploys any OBB expansion files for `.apk`/`.apks`/`.xapk`.
+    pub fn install_package_bundle(
+        &self,
+        bundle_path: &Path,
+        user_confirmed: bool,
+    ) -> CoreResult<ApkInspectionReport> {
+        if !user_confirmed {
+            return Err(AppError::validation(
+                "Package installation requires explicit user confirmation",
+            ));
+        }
+
+        let api_level = self.api_level()?;
+        let abis = self.supported_abis()?;
+        let abi_refs: Vec<&str> = abis.iter().map(String::as_str).collect();
+
+        let staged = stage_package_bundle_for_install(bundle_path, api_level, &abi_refs)?;
+        let report = staged.report.clone();
+        let pkg = report.package_name.as_deref().ok_or_else(|| {
+            AppError::validation("package inspection did not yield a valid Android packageName")
+        })?;
+
+        match report.compatibility {
+            CompatibilityAssessment::IncompatibleArchitecture => {
+                return Err(AppError::validation(format!(
+                    "Package '{pkg}' requires ABI(s) [{}], which are unsupported on runtime ABI list [{}]{}",
+                    report.supported_abis.join(", "),
+                    abis.join(", "),
+                    if report.requires_arm_translation {
+                        " (requires verified ARM translation)"
+                    } else {
+                        ""
+                    }
+                )));
+            }
+            CompatibilityAssessment::UnsupportedAndroidVersion => {
+                return Err(AppError::validation(format!(
+                    "Package '{pkg}' requires Android API {}, which exceeds guest API {api_level}",
+                    report.min_sdk_version.unwrap_or(0)
+                )));
+            }
+            CompatibilityAssessment::InvalidPackage => {
+                return Err(AppError::validation(format!(
+                    "Package '{pkg}' failed integrity or manifest validation"
+                )));
+            }
+            CompatibilityAssessment::Compatible
+            | CompatibilityAssessment::CompatibleWithLimitations => {}
+        }
+
+        match report.format {
+            PackageFormat::StandardApk => {
+                let first = staged.apk_paths.first().ok_or_else(|| {
+                    AppError::runtime("missing staged standard APK path")
+                })?;
+                self.install_apk(first, true)?;
+            }
+            PackageFormat::SplitApksBundle | PackageFormat::XapkBundle => {
+                if staged.apk_paths.len() == 1 {
+                    self.install_apk(&staged.apk_paths[0], true)?;
+                } else {
+                    self.install_multiple_apks(&staged.apk_paths, true)?;
+                }
+            }
+        }
+
+        // Never report installation success until Android PackageManager confirms the package.
+        if !self.has_package(pkg)? {
+            return Err(AppError::runtime(format!(
+                "Android PackageManager did not register '{pkg}' after install reported completion"
+            )));
+        }
+
+        self.deploy_obb_files(pkg, &staged.obb_files)?;
+        info!(serial = %self.serial, package = %pkg, "verified Android package bundle installation");
+        Ok(report)
     }
 
     pub fn launch_package(&self, package_name: &str) -> CoreResult<()> {
@@ -380,6 +620,21 @@ impl AdbBridge {
             )));
         }
         Ok(())
+    }
+}
+
+fn summarize_install_failure(stdout: &str, stderr: &str) -> String {
+    let combined = format!("{} {}", stdout.trim(), stderr.trim());
+    if combined.contains("INSTALL_FAILED_NO_MATCHING_ABIS") {
+        format!("Native ABI mismatch on Android runtime (INSTALL_FAILED_NO_MATCHING_ABIS): {combined}")
+    } else if combined.contains("INSTALL_FAILED_VERSION_DOWNGRADE") {
+        format!("Cannot downgrade existing installed version (INSTALL_FAILED_VERSION_DOWNGRADE): {combined}")
+    } else if combined.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") {
+        format!("Insufficient Android guest storage (INSTALL_FAILED_INSUFFICIENT_STORAGE): {combined}")
+    } else if combined.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || combined.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES") {
+        format!("Package signature error or mismatch: {combined}")
+    } else {
+        combined.trim().to_string()
     }
 }
 
@@ -441,8 +696,21 @@ mod tests {
         let Ok(bridge) = AdbBridge::discover(5555) else {
             return;
         };
-        let res = bridge.install_apk(Path::new("nonexistent.apk"), false);
-        assert!(res.is_err());
+        assert!(bridge.install_apk(Path::new("nonexistent.apk"), false).is_err());
+        assert!(bridge
+            .install_multiple_apks(&[PathBuf::from("nonexistent.apk")], false)
+            .is_err());
+        assert!(bridge
+            .install_package_bundle(Path::new("nonexistent.xapk"), false)
+            .is_err());
+    }
+
+    #[test]
+    fn formats_android_install_failure_diagnostics() {
+        let msg = summarize_install_failure("Failure [INSTALL_FAILED_NO_MATCHING_ABIS]", "");
+        assert!(msg.contains("Native ABI mismatch"));
+        let sig = summarize_install_failure("", "INSTALL_PARSE_FAILED_NO_CERTIFICATES");
+        assert!(sig.contains("signature error"));
     }
 
     #[test]

@@ -9,4 +9,5 @@ authors.workspace = true
 ff-core = { path = "../ff-core" }
 flate2.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true

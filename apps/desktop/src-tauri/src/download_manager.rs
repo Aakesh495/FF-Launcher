@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ff_android_manager::AdbBridge;
-use ff_apk_manager::{inspect_apk, ApkInspectionReport};
+use ff_apk_manager::{inspect_package_for_abilist, ApkInspectionReport};
 use ff_core::{AppError, AppPaths, CoreResult};
 use ff_database::{Database, DownloadRecord, UpsertDownloadInput};
 use ff_diagnostics::query_free_disk_mb;
@@ -340,7 +340,7 @@ impl StoreDownloadCoordinator {
     ) -> CoreResult<StoreInstallResult> {
         if !user_confirmed {
             return Err(AppError::validation(
-                "APK installation requires explicit user confirmation",
+                "Package installation requires explicit user confirmation",
             ));
         }
         let rec = db
@@ -352,68 +352,32 @@ impl StoreDownloadCoordinator {
             ));
         }
 
-        let apk_path = Path::new(&rec.destination_path);
-        let inspection = inspect_apk(apk_path, 34, "x86_64")?;
-        let pkg_name = inspection
-            .package_name
-            .clone()
-            .ok_or_else(|| AppError::validation("APK missing packageName in AndroidManifest"))?;
+        let pkg_path = Path::new(&rec.destination_path);
+        install_verified_package_with_tracking(
+            db,
+            runtime,
+            pkg_path,
+            rec.game_id.as_deref(),
+            Some(rec.destination_path.as_str()),
+            true,
+        )
+    }
 
-        let serial = runtime.active_adb_serial().ok_or_else(|| {
-            AppError::runtime(
-                "Android runtime is not running; start the runtime from Dashboard before installing",
-            )
-        })?;
-        let adb = AdbBridge::discover_serial(&serial)?;
-        if adb.device_state()? != "device" {
-            return Err(AppError::runtime(
-                "Android runtime ADB is not in 'device' state yet; wait for boot to finish",
-            ));
-        }
-
-        if let Some(game_id) = &rec.game_id {
-            let _ = db.mark_package_install_state(
-                game_id,
-                "installing",
-                Some(&rec.destination_path),
-                Some(&inspection.sha256),
-            );
-        }
-
-        match adb.install_apk(apk_path, true) {
-            Ok(()) => {
-                if let Some(game_id) = &rec.game_id {
-                    let _ = db.mark_package_install_state(
-                        game_id,
-                        "installed",
-                        Some(&rec.destination_path),
-                        Some(&inspection.sha256),
-                    );
-                }
-                let _ = db.record_diagnostic_event(
-                    "store",
-                    "info",
-                    &format!("Installed verified package {pkg_name} onto runtime {serial}"),
-                    None,
-                );
-                Ok(StoreInstallResult {
-                    package_name: pkg_name,
-                    inspection,
-                    installed: true,
-                })
-            }
-            Err(err) => {
-                if let Some(game_id) = &rec.game_id {
-                    let _ = db.mark_package_install_state(
-                        game_id,
-                        "failed",
-                        Some(&rec.destination_path),
-                        Some(&inspection.sha256),
-                    );
-                }
-                Err(err)
-            }
-        }
+    pub fn install_local_bundle(
+        &self,
+        db: &Database,
+        runtime: &QemuWhpxSupervisor,
+        package_path: &Path,
+        user_confirmed: bool,
+    ) -> CoreResult<StoreInstallResult> {
+        install_verified_package_with_tracking(
+            db,
+            runtime,
+            package_path,
+            None,
+            None,
+            user_confirmed,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -525,6 +489,97 @@ impl StoreDownloadCoordinator {
         });
 
         Ok(())
+    }
+}
+
+fn install_verified_package_with_tracking(
+    db: &Database,
+    runtime: &QemuWhpxSupervisor,
+    package_path: &Path,
+    game_id: Option<&str>,
+    recorded_path: Option<&str>,
+    user_confirmed: bool,
+) -> CoreResult<StoreInstallResult> {
+    if !user_confirmed {
+        return Err(AppError::validation(
+            "Package installation requires explicit user confirmation",
+        ));
+    }
+
+    let serial = runtime.active_adb_serial().ok_or_else(|| {
+        AppError::runtime(
+            "Android runtime is not running; start the runtime from Dashboard before installing",
+        )
+    })?;
+    let adb = AdbBridge::discover_serial(&serial)?;
+    if adb.device_state()? != "device" {
+        return Err(AppError::runtime(
+            "Android runtime ADB is not in 'device' state yet; wait for boot to finish",
+        ));
+    }
+
+    let api = adb.api_level().unwrap_or(34);
+    let abis = adb
+        .supported_abis()
+        .unwrap_or_else(|_| vec!["x86_64".to_string()]);
+    let abi_refs: Vec<&str> = abis.iter().map(String::as_str).collect();
+    let preview = inspect_package_for_abilist(package_path, api, &abi_refs)?;
+
+    if let Some(gid) = game_id {
+        let _ = db.mark_package_install_state(
+            gid,
+            "installing",
+            recorded_path,
+            Some(&preview.sha256),
+        );
+    }
+
+    match adb.install_package_bundle(package_path, user_confirmed) {
+        Ok(inspection) => {
+            let pkg_name = inspection
+                .package_name
+                .clone()
+                .ok_or_else(|| AppError::validation("package missing packageName"))?;
+            if let Some(gid) = game_id {
+                let _ = db.mark_package_install_state(
+                    gid,
+                    "installed",
+                    recorded_path,
+                    Some(&inspection.sha256),
+                );
+            }
+            let _ = db.record_diagnostic_event(
+                "apk",
+                "info",
+                &format!(
+                    "Installed verified package {pkg_name} ({:?}) onto runtime {serial}",
+                    inspection.format
+                ),
+                None,
+            );
+            Ok(StoreInstallResult {
+                package_name: pkg_name,
+                inspection,
+                installed: true,
+            })
+        }
+        Err(err) => {
+            if let Some(gid) = game_id {
+                let _ = db.mark_package_install_state(
+                    gid,
+                    "failed",
+                    recorded_path,
+                    Some(&preview.sha256),
+                );
+            }
+            let _ = db.record_diagnostic_event(
+                "apk",
+                "error",
+                &format!("Package installation failed: {err}"),
+                None,
+            );
+            Err(err)
+        }
     }
 }
 

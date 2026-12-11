@@ -21,6 +21,7 @@ import {
   cancelDownload,
   inspectLocalApk,
   installDownloadedApk,
+  installLocalPackage,
   isTauriRuntime,
   listDownloads,
   pauseDownload,
@@ -31,7 +32,10 @@ import {
 export function DownloadsView() {
   const [apkPath, setApkPath] = useState("");
   const [inspecting, setInspecting] = useState(false);
+  const [installingLocal, setInstallingLocal] = useState(false);
+  const [confirmLocalInstall, setConfirmLocalInstall] = useState(false);
   const [report, setReport] = useState<ApkInspectionReportDto | null>(null);
+  const [localInstallNotice, setLocalInstallNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<DownloadRecordDto[]>([]);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -86,6 +90,8 @@ export function DownloadsView() {
 
   const handleInspect = async () => {
     setInspecting(true);
+    setConfirmLocalInstall(false);
+    setLocalInstallNotice(null);
     setError(null);
     try {
       const result = await inspectLocalApk(apkPath);
@@ -95,6 +101,26 @@ export function DownloadsView() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setInspecting(false);
+    }
+  };
+
+  const handleInstallLocal = async () => {
+    if (!report) {
+      return;
+    }
+    setInstallingLocal(true);
+    setError(null);
+    setLocalInstallNotice(null);
+    try {
+      const res = await installLocalPackage(report.filePath, true);
+      setLocalInstallNotice(
+        `Verified & installed ${res.packageName} onto running Android runtime.`
+      );
+      setConfirmLocalInstall(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingLocal(false);
     }
   };
 
@@ -121,18 +147,18 @@ export function DownloadsView() {
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
               <FileArchive className="h-4 w-4 text-violet-400" aria-hidden="true" />
-              Inspect Local APK File
+              Inspect &amp; Install Local Package
             </h2>
-            <StatusPill label="Standard .apk" tone="neutral" />
+            <StatusPill label=".apk / .apks / .xapk" tone="cyan" />
           </div>
 
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
-              aria-label="Local APK file path"
+              aria-label="Local package path"
               value={apkPath}
               onChange={(e) => setApkPath(e.target.value)}
-              placeholder="Enter local path, e.g. D:\Games\sample.apk"
+              placeholder="Enter local path, e.g. D:\Games\bundle.xapk"
               className="flex-1 rounded-lg border border-zinc-800 bg-[#0b0d14] px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-400 focus:border-cyan-500/50 focus:outline-none"
             />
             <button
@@ -142,7 +168,7 @@ export function DownloadsView() {
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-medium text-cyan-100 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              {inspecting ? "Inspecting..." : "Inspect APK"}
+              {inspecting ? "Inspecting..." : "Inspect Package"}
             </button>
           </div>
 
@@ -152,6 +178,15 @@ export function DownloadsView() {
               className="mt-3 rounded-lg border border-red-500/40 bg-red-950/20 p-3 text-xs text-red-200"
             >
               {error}
+            </div>
+          )}
+
+          {localInstallNotice && (
+            <div
+              aria-live="polite"
+              className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/20 p-3 text-xs text-emerald-200"
+            >
+              {localInstallNotice}
             </div>
           )}
 
@@ -201,7 +236,33 @@ export function DownloadsView() {
                     {report.sha256}
                   </dd>
                 </div>
+                {report.splitApkNames.length > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-zinc-400">Split APKs</dt>
+                    <dd className="font-mono text-zinc-200">
+                      {report.splitApkNames.length} entries
+                    </dd>
+                  </div>
+                )}
+                {report.obbExpansions.length > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-zinc-400">OBB Expansions</dt>
+                    <dd className="font-mono text-zinc-200">
+                      {report.obbExpansions.length} payload(s)
+                    </dd>
+                  </div>
+                )}
               </dl>
+
+              <div className="flex flex-wrap gap-1.5">
+                <StatusPill label={`Format: ${report.format}`} tone="neutral" />
+                {report.hasGmsDependencyHint && (
+                  <StatusPill label="GMS Dependency Detected" tone="amber" />
+                )}
+                {report.requiresArmTranslation && (
+                  <StatusPill label="ARM Translation Required" tone="red" />
+                )}
+              </div>
 
               <div className="space-y-1 border-t border-zinc-800 pt-2 text-[11px] text-amber-200/90">
                 {report.securityWarnings.map((w) => (
@@ -211,6 +272,52 @@ export function DownloadsView() {
                   </div>
                 ))}
               </div>
+
+              {(report.compatibility === "compatible" ||
+                report.compatibility === "compatible_with_limitations") && (
+                <div className="border-t border-zinc-800 pt-3">
+                  {confirmLocalInstall ? (
+                    <div className="space-y-2 rounded-lg border border-cyan-500/40 bg-[#10131d] p-3 text-xs text-zinc-200">
+                      <p>
+                        Confirm installing{" "}
+                        <span className="font-mono text-white">
+                          {report.packageName}
+                        </span>{" "}
+                        to your running Android runtime? Never install untrusted
+                        APKs.
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={installingLocal}
+                          onClick={handleInstallLocal}
+                          className="flex-1 rounded-lg border border-emerald-500/40 bg-emerald-500/20 py-1.5 font-semibold text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-50"
+                        >
+                          {installingLocal
+                            ? "Installing..."
+                            : "Confirm Install to Runtime"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmLocalInstall(false)}
+                          className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-300"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLocalInstall(true)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 py-2 font-semibold text-emerald-100 hover:bg-emerald-500/30"
+                    >
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      Install Verified Package to Runtime
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </Card>

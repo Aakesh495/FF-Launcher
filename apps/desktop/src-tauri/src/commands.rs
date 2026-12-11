@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use ff_accounts::OptionalAccountStatus;
-use ff_android_manager::validate_package_name;
-use ff_apk_manager::{inspect_apk, ApkInspectionReport};
+use ff_android_manager::{validate_package_name, AdbBridge};
+use ff_apk_manager::{inspect_package_for_abilist, ApkInspectionReport};
 use ff_core::{AppBootstrap, AppError};
 use ff_database::{
     AppSettingsRecord, DiagnosticEventRecord, DownloadRecord, LocalProfileRecord,
@@ -306,12 +306,49 @@ pub fn install_downloaded_apk(
 }
 
 #[tauri::command]
-pub fn inspect_apk_file(apk_path: String) -> Result<ApkInspectionReport, AppError> {
+pub fn inspect_apk_file(
+    state: State<'_, AppState>,
+    apk_path: String,
+) -> Result<ApkInspectionReport, AppError> {
     let trimmed = apk_path.trim();
     if trimmed.is_empty() {
-        return Err(AppError::validation("please provide a local .apk file path"));
+        return Err(AppError::validation(
+            "please provide a local .apk, .apks, or .xapk file path",
+        ));
     }
-    inspect_apk(Path::new(trimmed), 34, "x86_64")
+    if let Some(serial) = state.runtime.active_adb_serial() {
+        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+            if matches!(adb.device_state().as_deref(), Ok("device")) {
+                let api = adb.api_level().unwrap_or(34);
+                let abis = adb
+                    .supported_abis()
+                    .unwrap_or_else(|_| vec!["x86_64".to_string()]);
+                let refs: Vec<&str> = abis.iter().map(String::as_str).collect();
+                return inspect_package_for_abilist(Path::new(trimmed), api, &refs);
+            }
+        }
+    }
+    inspect_package_for_abilist(Path::new(trimmed), 34, &["x86_64"])
+}
+
+#[tauri::command]
+pub fn install_local_package(
+    state: State<'_, AppState>,
+    package_path: String,
+    user_confirmed: bool,
+) -> Result<StoreInstallResult, AppError> {
+    let trimmed = package_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::validation(
+            "please provide a local .apk, .apks, or .xapk file path",
+        ));
+    }
+    state.store.install_local_bundle(
+        &state.db,
+        &state.runtime,
+        Path::new(trimmed),
+        user_confirmed,
+    )
 }
 
 #[tauri::command]
@@ -391,13 +428,13 @@ pub fn get_roadmap_status() -> Vec<PhaseRoadmapItem> {
             phase: 7,
             name: "Download & APK Manager".to_string(),
             status: "completed",
-            summary: "ff-apk-manager binary manifest/ABI/SHA-256 parser & ff-downloads resumable HTTP client (standard .apk).".to_string(),
+            summary: "Streaming safe .apk/.apks/.xapk inspector, OBB validator, and atomic adb install-multiple deployment.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 8,
             name: "Gaming Center & Free Fire".to_string(),
             status: "pending",
-            summary: "Pending Phase 4 live guest ADB install/launch and Free Fire runtime testing.".to_string(),
+            summary: "My Games sync queued (Phase 06); Free Fire ARM64 remains blocked on pure x86_64 without legal ARM translation & GMS.".to_string(),
         },
         PhaseRoadmapItem {
             phase: 9,

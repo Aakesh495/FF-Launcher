@@ -483,6 +483,21 @@ export function StoreView() {
               </div>
             )}
 
+            <div className="mt-3 rounded-lg border border-zinc-800/80 bg-[#0b0d14] p-2.5 text-[11px] leading-relaxed text-zinc-300">
+              {selectedGame.compatibilityNote}
+            </div>
+            {!selectedGame.supportedAbis.includes("x86_64") &&
+              !selectedGame.supportedAbis.includes("universal") && (
+                <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-950/20 p-2.5 text-[11px] leading-relaxed text-amber-200">
+                  <strong>Compatibility Notice:</strong> Native ARM libraries (
+                  <span className="font-mono">
+                    {selectedGame.supportedAbis.join(", ")}
+                  </span>
+                  ) are not supported on the current pure x86_64 AOSP runtime
+                  without verified ARM translation and GMS/Play Integrity checks.
+                </div>
+              )}
+
             <dl className="mt-4 space-y-2 text-xs">
               <div className="flex justify-between border-b border-zinc-800/70 pb-2">
                 <dt className="text-zinc-400">Install Status</dt>

@@ -6,6 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+ff-apk-manager = { path = "../ff-apk-manager" }
 ff-core = { path = "../ff-core" }
 ff-diagnostics = { path = "../ff-diagnostics" }
 serde.workspace = true
