@@ -7,7 +7,7 @@
 | 2 | Premium Frontend | Completed | Dark gaming UI across all 8 sections, lazy-loaded views |
 | 3 | Local Core & Guest System | Completed | SQLite (`ff-database`), migrations, guest profile, persisted settings |
 | 4 | Android Runtime PoC (Phase 01 Foundation) | Completed | Pure-64-bit AOSP 14 (`sdk_phone64_x86_64`) boots to `sys.boot_completed=1` (`22.75–29.23 s`) under WHPX + hardware `gfxstream` (`AMD Radeon` ES 3.1 / Vulkan 1.3), QMP, ADB `device`, live `ff-poc-test.apk` install/launch/uninstall, and 3-cycle restart + forced crash recovery verified |
-| 5 | FF Runtime Engine & Dashboard (Phase 02) | In Progress | `ff-vm-manager` & `ff-android-manager` runtime engines verified; ready to expose START/STOP/RESTART controls, boot status, and Android display window to Tauri IPC & Dashboard |
+| 5 | FF Runtime Engine & Dashboard (Phase 02) | Completed | Event-driven `RuntimeCoordinator` wired to Dashboard `START`/`STOP`/`RESTART`, 7-step boot progress, ADB status, Win32 Qt display/borderless fullscreen toggle (`30.42 s` E2E), error recovery, and WCAG keyboard/reduced-motion upgrades |
 | 6 | FF Store | Core Implemented | `ff-store` local dev catalogue, search/categories, HTTPS & policy checks |
 | 7 | Download & APK Manager | Core Implemented | `ff-apk-manager` (standard `.apk`) & `ff-downloads` resumable HTTPS; split APKs later |
 | 8 | Gaming Center | Pending | `My Games` launch flow & Free Fire real-runtime compatibility gate |
