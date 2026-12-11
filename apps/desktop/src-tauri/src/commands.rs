@@ -5,14 +5,15 @@ use ff_android_manager::{validate_package_name, AdbBridge};
 use ff_apk_manager::{inspect_package_for_abilist, ApkInspectionReport};
 use ff_core::{AppBootstrap, AppError};
 use ff_database::{
-    AppSettingsRecord, DiagnosticEventRecord, DownloadRecord, LocalProfileRecord,
-    UpdateAppSettingsInput,
+    AppSettingsRecord, ControlProfileRecord, DiagnosticEventRecord, DownloadRecord,
+    LocalProfileRecord, UpdateAppSettingsInput, UpsertControlProfileInput,
 };
 use ff_diagnostics::{collect_host_diagnostics, HostDiagnostics};
 use ff_downloads::DownloadState;
 use ff_performance::{assess_hardware, HardwareAssessment};
 use ff_runtime_api::{RuntimeBackend, RuntimeOverview};
 use ff_store::{StoreCatalogue, StoreEntry};
+use ff_vm_manager::QmpInputEvent;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -351,6 +352,266 @@ pub fn install_local_package(
     )
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputDispatchResult {
+    pub dispatched: bool,
+    pub latency_micros: u64,
+    pub resolved_target: String,
+}
+
+#[tauri::command]
+pub fn list_control_profiles(
+    state: State<'_, AppState>,
+) -> Result<Vec<ControlProfileRecord>, AppError> {
+    state.db.list_control_profiles()
+}
+
+#[tauri::command]
+pub fn get_active_control_profile(
+    state: State<'_, AppState>,
+) -> Result<ControlProfileRecord, AppError> {
+    state.db.get_active_control_profile()
+}
+
+#[tauri::command]
+pub fn upsert_control_profile(
+    state: State<'_, AppState>,
+    input: UpsertControlProfileInput,
+) -> Result<ControlProfileRecord, AppError> {
+    let saved = state.db.upsert_control_profile(&input)?;
+    if saved.is_active {
+        if let Some(serial) = state.runtime.active_adb_serial() {
+            if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+                if matches!(adb.device_state().as_deref(), Ok("device")) {
+                    let _ = adb.apply_display_settings(
+                        saved.target_width,
+                        saved.target_height,
+                        saved.target_dpi,
+                        saved.target_fps,
+                    );
+                }
+            }
+        }
+    }
+    let _ = state.db.record_diagnostic_event(
+        "controls",
+        "info",
+        &format!("Saved gaming control profile '{}'", saved.name),
+        None,
+    );
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn set_active_control_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<ControlProfileRecord, AppError> {
+    let active = state.db.set_active_control_profile(&profile_id)?;
+    if let Some(serial) = state.runtime.active_adb_serial() {
+        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+            if matches!(adb.device_state().as_deref(), Ok("device")) {
+                let _ = adb.apply_display_settings(
+                    active.target_width,
+                    active.target_height,
+                    active.target_dpi,
+                    active.target_fps,
+                );
+            }
+        }
+        if state.runtime.has_display_window() {
+            let _ = state
+                .coordinator
+                .set_fullscreen(&app, &state.runtime, active.fullscreen_preferred);
+        }
+    }
+    let _ = state.db.record_diagnostic_event(
+        "controls",
+        "info",
+        &format!("Activated gaming control profile '{}'", active.name),
+        None,
+    );
+    Ok(active)
+}
+
+#[tauri::command]
+pub fn delete_control_profile(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), AppError> {
+    state.db.delete_control_profile(&profile_id)?;
+    let _ = state.db.record_diagnostic_event(
+        "controls",
+        "info",
+        &format!("Deleted custom control profile '{profile_id}'"),
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn apply_runtime_display_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    width: u32,
+    height: u32,
+    dpi: u16,
+    fps_cap: u16,
+    fullscreen: Option<bool>,
+) -> Result<RuntimeSessionStatus, AppError> {
+    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
+        AppError::runtime(
+            "Android runtime is not running; start the runtime first to apply live display settings",
+        )
+    })?;
+    let adb = AdbBridge::discover_serial(&serial)?;
+    adb.apply_display_settings(width, height, dpi, fps_cap)?;
+
+    if let Some(fs) = fullscreen {
+        if state.runtime.has_display_window() {
+            return state
+                .coordinator
+                .set_fullscreen(&app, &state.runtime, fs);
+        }
+    }
+    Ok(state.coordinator.snapshot(&state.runtime))
+}
+
+#[tauri::command]
+pub fn dispatch_control_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: Option<String>,
+    host_key: String,
+    down: bool,
+    norm_x: Option<f64>,
+    norm_y: Option<f64>,
+) -> Result<InputDispatchResult, AppError> {
+    let profile = if let Some(pid) = profile_id {
+        state
+            .db
+            .get_control_profile(&pid)?
+            .ok_or_else(|| AppError::validation("control profile not found"))?
+    } else {
+        state.db.get_active_control_profile()?
+    };
+
+    let key_trimmed = host_key.trim();
+    let binding = profile
+        .bindings
+        .iter()
+        .find(|b| b.host_key.eq_ignore_ascii_case(key_trimmed))
+        .ok_or_else(|| {
+            AppError::validation(format!(
+                "host key '{key_trimmed}' is not mapped in profile '{}'",
+                profile.name
+            ))
+        })?;
+
+    if binding.android_target == "hotkey:fullscreen" {
+        if down {
+            let next = !state.runtime.is_display_fullscreen();
+            let _ = state
+                .coordinator
+                .set_fullscreen(&app, &state.runtime, next)?;
+        }
+        return Ok(InputDispatchResult {
+            dispatched: true,
+            latency_micros: 0,
+            resolved_target: "hotkey:fullscreen".to_string(),
+        });
+    }
+
+    let events = resolve_binding_qmp_events(binding, down, norm_x, norm_y)?;
+    let latency_micros = state.runtime.send_input_events(&events)?;
+    Ok(InputDispatchResult {
+        dispatched: true,
+        latency_micros,
+        resolved_target: binding.android_target.clone(),
+    })
+}
+
+#[tauri::command]
+pub fn dispatch_qmp_events(
+    state: State<'_, AppState>,
+    events: Vec<QmpInputEvent>,
+) -> Result<u64, AppError> {
+    state.runtime.send_input_events(&events)
+}
+
+fn resolve_binding_qmp_events(
+    binding: &ff_database::ControlBindingRecord,
+    down: bool,
+    override_x: Option<f64>,
+    override_y: Option<f64>,
+) -> Result<Vec<QmpInputEvent>, AppError> {
+    let target = binding.android_target.trim();
+    if let Some(qcode) = target.strip_prefix("qcode:") {
+        return Ok(vec![QmpInputEvent::Key {
+            qcode: qcode.to_string(),
+            down,
+        }]);
+    }
+    if let Some(btn) = target.strip_prefix("btn:") {
+        let mut out = Vec::with_capacity(2);
+        if let (Some(nx), Some(ny)) = (override_x.or(binding.norm_x), override_y.or(binding.norm_y))
+        {
+            out.push(QmpInputEvent::AbsMove {
+                norm_x: nx,
+                norm_y: ny,
+            });
+        }
+        out.push(QmpInputEvent::MouseButton {
+            button: btn.to_string(),
+            down,
+        });
+        return Ok(out);
+    }
+    if target.starts_with("tap:") || binding.input_kind == "tap_zone" {
+        let (nx, ny) = if let (Some(x), Some(y)) = (override_x.or(binding.norm_x), override_y.or(binding.norm_y)) {
+            (x, y)
+        } else if let Some(rest) = target.strip_prefix("tap:") {
+            let (xs, ys) = rest.split_once(',').ok_or_else(|| {
+                AppError::validation("tap target must look like tap:0.50,0.50")
+            })?;
+            let px = xs
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| AppError::validation("invalid tap X coordinate"))?;
+            let py = ys
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| AppError::validation("invalid tap Y coordinate"))?;
+            (px, py)
+        } else {
+            return Err(AppError::validation("tap_zone binding missing coordinates"));
+        };
+
+        if down {
+            return Ok(vec![
+                QmpInputEvent::AbsMove {
+                    norm_x: nx,
+                    norm_y: ny,
+                },
+                QmpInputEvent::MouseButton {
+                    button: "left".to_string(),
+                    down: true,
+                },
+            ]);
+        }
+        return Ok(vec![QmpInputEvent::MouseButton {
+            button: "left".to_string(),
+            down: false,
+        }]);
+    }
+
+    Err(AppError::validation(format!(
+        "unsupported binding target '{target}'"
+    )))
+}
+
 #[tauri::command]
 pub fn get_hardware_assessment(state: State<'_, AppState>) -> Result<HardwareAssessment, AppError> {
     let settings = state.db.get_app_settings()?;
@@ -522,5 +783,40 @@ mod tests {
             uninit.snapshot(&uninit_sup).lifecycle_state,
             RuntimeLifecycleState::Uninitialized
         );
+    }
+
+    #[test]
+    fn resolves_keyboard_and_tap_zone_bindings_to_qmp_events() {
+        let kb = ff_database::ControlBindingRecord {
+            id: "b1".to_string(),
+            control_profile_id: "ctrl-default".to_string(),
+            action_name: "Forward".to_string(),
+            input_kind: "keyboard".to_string(),
+            host_key: "KeyW".to_string(),
+            android_target: "qcode:w".to_string(),
+            norm_x: None,
+            norm_y: None,
+            sensitivity_mult: 1.0,
+            sort_order: 0,
+        };
+        let evs = resolve_binding_qmp_events(&kb, true, None, None).expect("keyboard resolves");
+        assert_eq!(evs.len(), 1);
+
+        let tap = ff_database::ControlBindingRecord {
+            id: "b2".to_string(),
+            control_profile_id: "ctrl-shooter".to_string(),
+            action_name: "Fire".to_string(),
+            input_kind: "tap_zone".to_string(),
+            host_key: "MouseLeft".to_string(),
+            android_target: "tap:0.86,0.74".to_string(),
+            norm_x: Some(0.86),
+            norm_y: Some(0.74),
+            sensitivity_mult: 1.0,
+            sort_order: 1,
+        };
+        let down_evs = resolve_binding_qmp_events(&tap, true, None, None).expect("tap down");
+        assert_eq!(down_evs.len(), 2); // AbsMove + MouseButton(down=true)
+        let up_evs = resolve_binding_qmp_events(&tap, false, None, None).expect("tap up");
+        assert_eq!(up_evs.len(), 1); // MouseButton(down=false)
     }
 }

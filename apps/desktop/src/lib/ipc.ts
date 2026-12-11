@@ -7,10 +7,12 @@ import {
   type ApkInspectionReportDto,
   type AppBootstrapDto,
   type AppSettingsDto,
+  type ControlProfileDto,
   type DiagnosticEventDto,
   type DownloadRecordDto,
   type HardwareAssessmentDto,
   type HostDiagnosticsDto,
+  type InputDispatchResultDto,
   type LocalProfileDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
@@ -19,6 +21,7 @@ import {
   type StoreInstallResultDto,
   type StorePageResponseDto,
   type UpdateAppSettingsInputDto,
+  type UpsertControlProfileInputDto,
 } from "@shared/contracts/ipc";
 
 export interface ShellSnapshot {
@@ -394,5 +397,70 @@ export async function subscribeDownloadProgress(
   }
   return listen<DownloadRecordDto>(DOWNLOAD_PROGRESS_EVENT, (event) => {
     handler(event.payload);
+  });
+}
+
+export async function listControlProfiles(): Promise<ControlProfileDto[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<ControlProfileDto[]>(IPC_COMMANDS.LIST_CONTROL_PROFILES);
+}
+
+export async function upsertControlProfile(
+  input: UpsertControlProfileInputDto
+): Promise<ControlProfileDto> {
+  if (!isTauriRuntime()) {
+    throw new Error("Saving control profiles requires the Tauri desktop app.");
+  }
+  return invoke<ControlProfileDto>(IPC_COMMANDS.UPSERT_CONTROL_PROFILE, {
+    input,
+  });
+}
+
+export async function setActiveControlProfile(
+  profileId: string
+): Promise<ControlProfileDto> {
+  return invoke<ControlProfileDto>(IPC_COMMANDS.SET_ACTIVE_CONTROL_PROFILE, {
+    profileId,
+  });
+}
+
+export async function deleteControlProfile(profileId: string): Promise<void> {
+  return invoke<void>(IPC_COMMANDS.DELETE_CONTROL_PROFILE, { profileId });
+}
+
+export async function applyRuntimeDisplaySettings(params: {
+  width: number;
+  height: number;
+  dpi: number;
+  fpsCap: number;
+  fullscreen?: boolean;
+}): Promise<RuntimeSessionStatusDto> {
+  return invoke<RuntimeSessionStatusDto>(
+    IPC_COMMANDS.APPLY_RUNTIME_DISPLAY_SETTINGS,
+    {
+      width: params.width,
+      height: params.height,
+      dpi: params.dpi,
+      fpsCap: params.fpsCap,
+      fullscreen: params.fullscreen ?? null,
+    }
+  );
+}
+
+export async function dispatchControlAction(params: {
+  profileId?: string;
+  hostKey: string;
+  down: boolean;
+  normX?: number;
+  normY?: number;
+}): Promise<InputDispatchResultDto> {
+  return invoke<InputDispatchResultDto>(IPC_COMMANDS.DISPATCH_CONTROL_ACTION, {
+    profileId: params.profileId ?? null,
+    hostKey: params.hostKey,
+    down: params.down,
+    normX: params.normX ?? null,
+    normY: params.normY ?? null,
   });
 }

@@ -747,6 +747,7 @@ impl QmpClient {
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .map_err(|err| AppError::runtime(format!("QMP timeout setup failed: {err}")))?;
+        let _ = stream.set_nodelay(true);
         let writer = stream
             .try_clone()
             .map_err(|err| AppError::runtime(format!("QMP stream clone failed: {err}")))?;
@@ -764,6 +765,22 @@ impl QmpClient {
 
     pub fn execute(&mut self, command: &str) -> CoreResult<serde_json::Value> {
         let payload = serde_json::json!({ "execute": command });
+        self.send_json_payload(&payload)
+    }
+
+    pub fn execute_with_args(
+        &mut self,
+        command: &str,
+        arguments: serde_json::Value,
+    ) -> CoreResult<serde_json::Value> {
+        let payload = serde_json::json!({
+            "execute": command,
+            "arguments": arguments
+        });
+        self.send_json_payload(&payload)
+    }
+
+    fn send_json_payload(&mut self, payload: &serde_json::Value) -> CoreResult<serde_json::Value> {
         writeln!(self.writer, "{payload}")
             .map_err(|err| AppError::runtime(format!("QMP write error: {err}")))?;
         self.writer
@@ -780,6 +797,19 @@ impl QmpClient {
             }
             return Ok(msg);
         }
+    }
+
+    pub fn send_input_events(&mut self, events: &[QmpInputEvent]) -> CoreResult<u64> {
+        if events.is_empty() {
+            return Ok(0);
+        }
+        let qmp_events = encode_qmp_input_events(events)?;
+        let t0 = Instant::now();
+        let _ = self.execute_with_args(
+            "input-send-event",
+            serde_json::json!({ "events": qmp_events }),
+        )?;
+        Ok(t0.elapsed().as_micros() as u64)
     }
 
     pub fn query_status(&mut self) -> CoreResult<String> {
@@ -811,6 +841,162 @@ impl QmpClient {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum QmpInputEvent {
+    Key { qcode: String, down: bool },
+    AbsMove { norm_x: f64, norm_y: f64 },
+    MouseButton { button: String, down: bool },
+    RelMove { dx: i32, dy: i32 },
+    Tap { norm_x: f64, norm_y: f64 },
+}
+
+pub fn validate_qcode(raw: &str) -> CoreResult<&str> {
+    let trimmed = raw.trim();
+    let valid = matches!(
+        trimmed,
+        "a" | "b"
+            | "c"
+            | "d"
+            | "e"
+            | "f"
+            | "g"
+            | "h"
+            | "i"
+            | "j"
+            | "k"
+            | "l"
+            | "m"
+            | "n"
+            | "o"
+            | "p"
+            | "q"
+            | "r"
+            | "s"
+            | "t"
+            | "u"
+            | "v"
+            | "w"
+            | "x"
+            | "y"
+            | "z"
+            | "0"
+            | "1"
+            | "2"
+            | "3"
+            | "4"
+            | "5"
+            | "6"
+            | "7"
+            | "8"
+            | "9"
+            | "spc"
+            | "ret"
+            | "esc"
+            | "tab"
+            | "shift"
+            | "shift_r"
+            | "ctrl"
+            | "ctrl_r"
+            | "alt"
+            | "alt_r"
+            | "up"
+            | "down"
+            | "left"
+            | "right"
+            | "home"
+            | "back"
+            | "backspace"
+            | "delete"
+            | "f1"
+            | "f2"
+            | "f3"
+            | "f4"
+            | "f5"
+            | "f6"
+            | "f7"
+            | "f8"
+            | "f9"
+            | "f10"
+            | "f11"
+            | "f12"
+            | "minus"
+            | "equal"
+            | "comma"
+            | "dot"
+            | "slash"
+    );
+    if !valid {
+        return Err(AppError::validation(format!(
+            "unsupported QMP keyboard code '{raw}'"
+        )));
+    }
+    Ok(trimmed)
+}
+
+fn validate_mouse_button(raw: &str) -> CoreResult<&str> {
+    let trimmed = raw.trim();
+    if matches!(trimmed, "left" | "right" | "middle") {
+        Ok(trimmed)
+    } else {
+        Err(AppError::validation(format!(
+            "unsupported mouse button '{raw}'"
+        )))
+    }
+}
+
+fn norm_to_qmp_abs(val: f64) -> CoreResult<u32> {
+    if !val.is_finite() || !(0.0..=1.0).contains(&val) {
+        return Err(AppError::validation(format!(
+            "normalized pointer coordinate {val} must be within 0.0..=1.0"
+        )));
+    }
+    Ok((val * 32767.0).round() as u32)
+}
+
+fn encode_qmp_input_events(events: &[QmpInputEvent]) -> CoreResult<Vec<serde_json::Value>> {
+    let mut out = Vec::with_capacity(events.len() * 2);
+    for ev in events {
+        match ev {
+            QmpInputEvent::Key { qcode, down } => {
+                let code = validate_qcode(qcode)?;
+                out.push(serde_json::json!({
+                    "type": "key",
+                    "data": { "down": down, "key": { "type": "qcode", "data": code } }
+                }));
+            }
+            QmpInputEvent::AbsMove { norm_x, norm_y } => {
+                let ax = norm_to_qmp_abs(*norm_x)?;
+                let ay = norm_to_qmp_abs(*norm_y)?;
+                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }));
+                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }));
+            }
+            QmpInputEvent::MouseButton { button, down } => {
+                let btn = validate_mouse_button(button)?;
+                out.push(serde_json::json!({
+                    "type": "btn",
+                    "data": { "down": down, "button": btn }
+                }));
+            }
+            QmpInputEvent::RelMove { dx, dy } => {
+                let clamped_x = (*dx).clamp(-4096, 4096);
+                let clamped_y = (*dy).clamp(-4096, 4096);
+                out.push(serde_json::json!({ "type": "rel", "data": { "axis": "x", "value": clamped_x } }));
+                out.push(serde_json::json!({ "type": "rel", "data": { "axis": "y", "value": clamped_y } }));
+            }
+            QmpInputEvent::Tap { norm_x, norm_y } => {
+                let ax = norm_to_qmp_abs(*norm_x)?;
+                let ay = norm_to_qmp_abs(*norm_y)?;
+                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }));
+                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }));
+                out.push(serde_json::json!({ "type": "btn", "data": { "down": true, "button": "left" } }));
+                out.push(serde_json::json!({ "type": "btn", "data": { "down": false, "button": "left" } }));
+            }
+        }
+    }
+    Ok(out)
+}
+
 struct RunningVm {
     child: Child,
     instance_id: String,
@@ -821,6 +1007,7 @@ struct RunningVm {
 
 pub struct QemuWhpxSupervisor {
     active: Mutex<Option<RunningVm>>,
+    qmp_conn: Mutex<Option<QmpClient>>,
     last_error: Mutex<Option<String>>,
     display_state: Mutex<Option<DisplayWindowSavedState>>,
     image_installed: bool,
@@ -842,6 +1029,7 @@ impl QemuWhpxSupervisor {
     pub fn new(image_installed: bool) -> Self {
         Self {
             active: Mutex::new(None),
+            qmp_conn: Mutex::new(None),
             last_error: Mutex::new(None),
             display_state: Mutex::new(None),
             image_installed,
@@ -1029,6 +1217,9 @@ impl QemuWhpxSupervisor {
     /// Forcefully terminates the active VM process tree (`taskkill /F /T` on Windows)
     /// to test or recover from an abrupt VM crash without QMP `quit`.
     pub fn terminate_active_child_for_recovery(&self) -> CoreResult<()> {
+        if let Ok(mut qmp_guard) = self.qmp_conn.lock() {
+            *qmp_guard = None;
+        }
         let mut guard = self
             .active
             .lock()
@@ -1049,38 +1240,78 @@ impl QemuWhpxSupervisor {
     }
 
     pub fn query_qmp_status(&self) -> CoreResult<String> {
-        let port = {
-            let mut guard = self
-                .active
-                .lock()
-                .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
-            let vm = guard
-                .as_mut()
-                .ok_or_else(|| AppError::runtime("no active VM instance"))?;
-            if let Ok(Some(exit)) = vm.child.try_wait() {
-                if let Some(exited_vm) = guard.take() {
-                    let stderr_tail = drain_child_stderr(exited_vm.child);
-                    let msg = if stderr_tail.is_empty() {
-                        format!("VM exited prematurely with status {exit}")
-                    } else {
-                        format!("VM exited prematurely with status {exit}: {stderr_tail}")
-                    };
-                    error!(instance_id = %exited_vm.instance_id, "{msg}");
-                    if let Ok(mut err_guard) = self.last_error.lock() {
-                        *err_guard = Some(msg.clone());
-                    }
-                    return Err(AppError::runtime(msg));
-                }
-                return Err(AppError::runtime(format!("VM exited prematurely with status {exit}")));
-            }
-            vm.qmp_port
-        };
+        if let Ok(mut qmp_guard) = self.qmp_conn.lock() {
+            *qmp_guard = None;
+        }
+        let port = self.active_qmp_port()?;
+        self.with_persistent_qmp(port, |qmp| qmp.query_status())
+    }
 
-        let mut qmp = QmpClient::connect_with_retry(port, Duration::from_secs(8))?;
-        qmp.query_status()
+    /// Dispatches low-latency keyboard/mouse/tap events over the persistent TCP_NODELAY QMP socket.
+    /// Returns elapsed dispatch duration in microseconds.
+    pub fn send_input_events(&self, events: &[QmpInputEvent]) -> CoreResult<u64> {
+        let port = self.active_qmp_port()?;
+        self.with_persistent_qmp(port, |qmp| qmp.send_input_events(events))
+    }
+
+    fn active_qmp_port(&self) -> CoreResult<u16> {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| AppError::runtime("VM supervisor lock poisoned"))?;
+        let vm = guard
+            .as_mut()
+            .ok_or_else(|| AppError::runtime("no active VM instance"))?;
+        if let Ok(Some(exit)) = vm.child.try_wait() {
+            if let Some(exited_vm) = guard.take() {
+                let stderr_tail = drain_child_stderr(exited_vm.child);
+                let msg = if stderr_tail.is_empty() {
+                    format!("VM exited prematurely with status {exit}")
+                } else {
+                    format!("VM exited prematurely with status {exit}: {stderr_tail}")
+                };
+                error!(instance_id = %exited_vm.instance_id, "{msg}");
+                if let Ok(mut err_guard) = self.last_error.lock() {
+                    *err_guard = Some(msg.clone());
+                }
+                return Err(AppError::runtime(msg));
+            }
+            return Err(AppError::runtime(format!("VM exited prematurely with status {exit}")));
+        }
+        Ok(vm.qmp_port)
+    }
+
+    fn with_persistent_qmp<T>(
+        &self,
+        port: u16,
+        mut op: impl FnMut(&mut QmpClient) -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        let mut qmp_guard = self
+            .qmp_conn
+            .lock()
+            .map_err(|_| AppError::runtime("QMP connection mutex poisoned"))?;
+
+        if let Some(client) = qmp_guard.as_mut() {
+            match op(client) {
+                Ok(val) => return Ok(val),
+                Err(_) => {
+                    *qmp_guard = None;
+                }
+            }
+        }
+
+        let mut fresh = QmpClient::connect_with_retry(port, Duration::from_secs(8))?;
+        let res = op(&mut fresh);
+        if res.is_ok() {
+            *qmp_guard = Some(fresh);
+        }
+        res
     }
 
     pub fn stop(&self) -> CoreResult<()> {
+        if let Ok(mut qmp_guard) = self.qmp_conn.lock() {
+            *qmp_guard = None;
+        }
         if let Ok(mut err_guard) = self.last_error.lock() {
             *err_guard = None;
         }
@@ -1468,5 +1699,68 @@ mod tests {
         assert!(cfg.validate().is_err());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn encodes_and_validates_qmp_input_events_over_tcp() {
+        assert!(validate_qcode("w").is_ok());
+        assert!(validate_qcode("spc").is_ok());
+        assert!(validate_qcode("w;reboot").is_err());
+
+        let encoded = encode_qmp_input_events(&[
+            QmpInputEvent::Key {
+                qcode: "w".to_string(),
+                down: true,
+            },
+            QmpInputEvent::Tap {
+                norm_x: 0.5,
+                norm_y: 0.5,
+            },
+        ])
+        .expect("input encoding succeeds");
+        assert_eq!(encoded.len(), 5);
+        assert_eq!(encoded[1].pointer("/data/value").and_then(|v| v.as_u64()), Some(16384));
+
+        assert!(encode_qmp_input_events(&[QmpInputEvent::Tap {
+            norm_x: 1.2,
+            norm_y: 0.5,
+        }])
+        .is_err());
+
+        // End-to-end persistent QMP TCP roundtrip against local listener
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock QMP");
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut writer = stream;
+            writeln!(writer, "{{\"QMP\": {{\"version\": {{\"qemu\": {{\"major\": 9}}}}, \"capabilities\": []}}}}").unwrap();
+            let mut line = String::new();
+            for _ in 0..3 {
+                line.clear();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                writeln!(writer, "{{\"return\": {{}}}}").unwrap();
+            }
+        });
+
+        let mut client = QmpClient::connect_with_retry(port, Duration::from_secs(2))
+            .expect("connect mock QMP");
+        let us1 = client
+            .send_input_events(&[QmpInputEvent::Tap {
+                norm_x: 0.25,
+                norm_y: 0.75,
+            }])
+            .expect("tap 1 succeeds");
+        let us2 = client
+            .send_input_events(&[QmpInputEvent::Key {
+                qcode: "spc".to_string(),
+                down: false,
+            }])
+            .expect("key 2 succeeds");
+        assert!(us1 < 1_000_000 && us2 < 1_000_000);
+        drop(client);
+        handle.join().unwrap();
     }
 }

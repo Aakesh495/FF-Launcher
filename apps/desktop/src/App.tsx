@@ -27,6 +27,9 @@ const LibraryView = lazy(() =>
 const DownloadsView = lazy(() =>
   import("./views/DownloadsView").then((m) => ({ default: m.DownloadsView }))
 );
+const ControlsView = lazy(() =>
+  import("./views/ControlsView").then((m) => ({ default: m.ControlsView }))
+);
 const RuntimeView = lazy(() =>
   import("./views/RuntimeView").then((m) => ({ default: m.RuntimeView }))
 );
@@ -204,6 +207,13 @@ export function App() {
         return <LibraryView onNavigate={handleSelectSection} />;
       case "downloads":
         return <DownloadsView />;
+      case "controls":
+        return (
+          <ControlsView
+            snapshot={snapshot}
+            onSessionUpdate={handleSessionUpdate}
+          />
+        );
       case "runtime":
         return (
           <RuntimeView

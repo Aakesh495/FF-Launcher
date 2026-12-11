@@ -448,6 +448,7 @@ impl RuntimeCoordinator {
         }
 
         let settings = db.get_app_settings()?;
+        let active_ctrl = db.get_active_control_profile().ok();
         let hw = assess_hardware(&paths.data_dir, settings.active_performance_profile)?;
         if let Some(free_mb) = hw.free_storage_mb {
             if free_mb < 512 {
@@ -461,9 +462,15 @@ impl RuntimeCoordinator {
         let mut cfg = GfxstreamLaunchConfig::for_android14(&paths.runtimes_dir, qmp_port);
         cfg.vcpu_count = hw.clamped_vm_spec.vcpu_count;
         cfg.memory_mb = hw.clamped_vm_spec.memory_mb;
-        cfg.width = hw.clamped_vm_spec.width;
-        cfg.height = hw.clamped_vm_spec.height;
-        cfg.dpi = hw.clamped_vm_spec.dpi;
+        if let Some(ref ctrl) = active_ctrl {
+            cfg.width = ctrl.target_width;
+            cfg.height = ctrl.target_height;
+            cfg.dpi = ctrl.target_dpi;
+        } else {
+            cfg.width = hw.clamped_vm_spec.width;
+            cfg.height = hw.clamped_vm_spec.height;
+            cfg.dpi = hw.clamped_vm_spec.dpi;
+        }
         cfg.graphics_backend = settings.preferred_graphics_backend;
         cfg.headless = headless;
         cfg.enable_audio = true;
@@ -576,6 +583,15 @@ impl RuntimeCoordinator {
             warn!(renderer = %gles, "Android SurfaceFlinger reported SwiftShader fallback despite hardware request");
         }
 
+        if let Some(ref ctrl) = active_ctrl {
+            let _ = adb.apply_display_settings(
+                ctrl.target_width,
+                ctrl.target_height,
+                ctrl.target_dpi,
+                ctrl.target_fps,
+            );
+        }
+
         // Step 7: Open the Android display
         let mut display_open = false;
         if !headless {
@@ -590,6 +606,14 @@ impl RuntimeCoordinator {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(250));
+            }
+            if display_open
+                && active_ctrl
+                    .as_ref()
+                    .map(|c| c.fullscreen_preferred)
+                    .unwrap_or(false)
+            {
+                let _ = runtime.set_display_fullscreen(true);
             }
         }
 

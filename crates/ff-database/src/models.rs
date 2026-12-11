@@ -71,6 +71,71 @@ pub struct UpsertDownloadInput {
     pub error_message: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlBindingRecord {
+    pub id: String,
+    pub control_profile_id: String,
+    pub action_name: String,
+    pub input_kind: String,
+    pub host_key: String,
+    pub android_target: String,
+    pub norm_x: Option<f64>,
+    pub norm_y: Option<f64>,
+    pub sensitivity_mult: f64,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlProfileRecord {
+    pub id: String,
+    pub profile_id: String,
+    pub name: String,
+    pub package_name: Option<String>,
+    pub is_active: bool,
+    pub aim_sensitivity: f64,
+    pub mouse_dpi_scale: f64,
+    pub invert_y: bool,
+    pub fullscreen_preferred: bool,
+    pub target_width: u32,
+    pub target_height: u32,
+    pub target_dpi: u16,
+    pub target_fps: u16,
+    pub updated_at: String,
+    pub bindings: Vec<ControlBindingRecord>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertControlBindingInput {
+    pub id: String,
+    pub action_name: String,
+    pub input_kind: String,
+    pub host_key: String,
+    pub android_target: String,
+    pub norm_x: Option<f64>,
+    pub norm_y: Option<f64>,
+    pub sensitivity_mult: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertControlProfileInput {
+    pub id: String,
+    pub name: String,
+    pub package_name: Option<String>,
+    pub aim_sensitivity: f64,
+    pub mouse_dpi_scale: f64,
+    pub invert_y: bool,
+    pub fullscreen_preferred: bool,
+    pub target_width: u32,
+    pub target_height: u32,
+    pub target_dpi: u16,
+    pub target_fps: u16,
+    pub bindings: Vec<UpsertControlBindingInput>,
+}
+
 pub fn performance_profile_to_str(profile: PerformanceProfile) -> &'static str {
     match profile {
         PerformanceProfile::Potato => "potato",

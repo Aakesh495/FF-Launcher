@@ -11,8 +11,9 @@ use tracing::info;
 
 use crate::migrations::{map_db_err, run_migrations};
 pub use crate::models::{
-    AppSettingsRecord, DiagnosticEventRecord, DownloadRecord, LocalProfileRecord,
-    UpdateAppSettingsInput, UpsertDownloadInput,
+    AppSettingsRecord, ControlBindingRecord, ControlProfileRecord, DiagnosticEventRecord,
+    DownloadRecord, LocalProfileRecord, UpdateAppSettingsInput, UpsertControlBindingInput,
+    UpsertControlProfileInput, UpsertDownloadInput,
 };
 use crate::models::{
     graphics_backend_to_str, parse_graphics_backend, parse_performance_profile,
@@ -460,6 +461,235 @@ impl Database {
         Ok(out)
     }
 
+    /// Lists all gaming control profiles with their ordered key/mouse bindings.
+    pub fn list_control_profiles(&self) -> CoreResult<Vec<ControlProfileRecord>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, profile_id, name, package_name, is_active,
+                        aim_sensitivity, mouse_dpi_scale, invert_y, fullscreen_preferred,
+                        target_width, target_height, target_dpi, target_fps, updated_at
+                 FROM control_profiles
+                 WHERE profile_id = ?1
+                 ORDER BY is_active DESC, (CASE WHEN id = 'ctrl-default' THEN 0 ELSE 1 END), name ASC",
+            )
+            .map_err(map_db_err)?;
+
+        let mut profiles = stmt
+            .query_map([DEFAULT_GUEST_PROFILE_ID], |row| {
+                Ok(ControlProfileRecord {
+                    id: row.get(0)?,
+                    profile_id: row.get(1)?,
+                    name: row.get(2)?,
+                    package_name: row.get(3)?,
+                    is_active: row.get::<_, i64>(4)? == 1,
+                    aim_sensitivity: row.get(5)?,
+                    mouse_dpi_scale: row.get(6)?,
+                    invert_y: row.get::<_, i64>(7)? == 1,
+                    fullscreen_preferred: row.get::<_, i64>(8)? == 1,
+                    target_width: row.get(9)?,
+                    target_height: row.get(10)?,
+                    target_dpi: row.get(11)?,
+                    target_fps: row.get(12)?,
+                    updated_at: row.get(13)?,
+                    bindings: Vec::new(),
+                })
+            })
+            .map_err(map_db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(map_db_err)?;
+
+        for prof in &mut profiles {
+            prof.bindings = query_control_bindings(&conn, &prof.id)?;
+        }
+        Ok(profiles)
+    }
+
+    pub fn get_control_profile(&self, id: &str) -> CoreResult<Option<ControlProfileRecord>> {
+        let profiles = self.list_control_profiles()?;
+        Ok(profiles.into_iter().find(|p| p.id == id))
+    }
+
+    pub fn get_active_control_profile(&self) -> CoreResult<ControlProfileRecord> {
+        let profiles = self.list_control_profiles()?;
+        profiles
+            .into_iter()
+            .find(|p| p.is_active)
+            .ok_or_else(|| AppError::Internal {
+                message: "no active control profile exists".to_string(),
+            })
+    }
+
+    pub fn get_control_profile_for_package(
+        &self,
+        package_name: &str,
+    ) -> CoreResult<ControlProfileRecord> {
+        let profiles = self.list_control_profiles()?;
+        if let Some(pkg_match) = profiles
+            .iter()
+            .find(|p| p.package_name.as_deref() == Some(package_name))
+            .cloned()
+        {
+            return Ok(pkg_match);
+        }
+        profiles
+            .into_iter()
+            .find(|p| p.is_active)
+            .ok_or_else(|| AppError::Internal {
+                message: "no active control profile exists".to_string(),
+            })
+    }
+
+    pub fn upsert_control_profile(
+        &self,
+        input: &UpsertControlProfileInput,
+    ) -> CoreResult<ControlProfileRecord> {
+        validate_control_profile_input(input)?;
+        let clean_name = input.name.trim();
+        let clean_pkg = input
+            .package_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        let conn = self.lock_conn()?;
+        let tx = conn.unchecked_transaction().map_err(map_db_err)?;
+
+        tx.execute(
+            "INSERT INTO control_profiles (
+                id, profile_id, name, package_name, is_active,
+                aim_sensitivity, mouse_dpi_scale, invert_y, fullscreen_preferred,
+                target_width, target_height, target_dpi, target_fps, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, datetime('now'))
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                package_name = excluded.package_name,
+                aim_sensitivity = excluded.aim_sensitivity,
+                mouse_dpi_scale = excluded.mouse_dpi_scale,
+                invert_y = excluded.invert_y,
+                fullscreen_preferred = excluded.fullscreen_preferred,
+                target_width = excluded.target_width,
+                target_height = excluded.target_height,
+                target_dpi = excluded.target_dpi,
+                target_fps = excluded.target_fps,
+                updated_at = datetime('now')",
+            params![
+                input.id.trim(),
+                DEFAULT_GUEST_PROFILE_ID,
+                clean_name,
+                clean_pkg,
+                input.aim_sensitivity,
+                input.mouse_dpi_scale,
+                if input.invert_y { 1 } else { 0 },
+                if input.fullscreen_preferred { 1 } else { 0 },
+                input.target_width,
+                input.target_height,
+                input.target_dpi,
+                input.target_fps,
+            ],
+        )
+        .map_err(map_db_err)?;
+
+        tx.execute(
+            "DELETE FROM control_bindings WHERE control_profile_id = ?1",
+            [input.id.trim()],
+        )
+        .map_err(map_db_err)?;
+
+        for (idx, b) in input.bindings.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO control_bindings (
+                    id, control_profile_id, action_name, input_kind,
+                    host_key, android_target, norm_x, norm_y, sensitivity_mult, sort_order
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    b.id.trim(),
+                    input.id.trim(),
+                    b.action_name.trim(),
+                    b.input_kind.trim(),
+                    b.host_key.trim(),
+                    b.android_target.trim(),
+                    b.norm_x,
+                    b.norm_y,
+                    b.sensitivity_mult,
+                    idx as i32
+                ],
+            )
+            .map_err(map_db_err)?;
+        }
+
+        tx.commit().map_err(map_db_err)?;
+        drop(conn);
+
+        self.get_control_profile(input.id.trim())?.ok_or_else(|| AppError::Internal {
+            message: "upserted control profile not found".to_string(),
+        })
+    }
+
+    pub fn set_active_control_profile(&self, id: &str) -> CoreResult<ControlProfileRecord> {
+        let trimmed = id.trim();
+        let conn = self.lock_conn()?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(1) FROM control_profiles WHERE id = ?1 AND profile_id = ?2",
+                params![trimmed, DEFAULT_GUEST_PROFILE_ID],
+                |row| row.get(0),
+            )
+            .map_err(map_db_err)?;
+        if exists == 0 {
+            return Err(AppError::validation(format!(
+                "control profile '{trimmed}' does not exist"
+            )));
+        }
+
+        let tx = conn.unchecked_transaction().map_err(map_db_err)?;
+        tx.execute(
+            "UPDATE control_profiles
+             SET is_active = CASE WHEN id = ?1 THEN 1 ELSE 0 END,
+                 updated_at = datetime('now')
+             WHERE profile_id = ?2",
+            params![trimmed, DEFAULT_GUEST_PROFILE_ID],
+        )
+        .map_err(map_db_err)?;
+        tx.commit().map_err(map_db_err)?;
+        drop(conn);
+
+        self.get_active_control_profile()
+    }
+
+    pub fn delete_control_profile(&self, id: &str) -> CoreResult<()> {
+        let trimmed = id.trim();
+        if trimmed == "ctrl-default" {
+            return Err(AppError::validation(
+                "cannot delete the built-in default control profile",
+            ));
+        }
+        let conn = self.lock_conn()?;
+        let tx = conn.unchecked_transaction().map_err(map_db_err)?;
+        tx.execute(
+            "DELETE FROM control_profiles WHERE id = ?1 AND profile_id = ?2",
+            params![trimmed, DEFAULT_GUEST_PROFILE_ID],
+        )
+        .map_err(map_db_err)?;
+
+        let active_count: i64 = tx
+            .query_row(
+                "SELECT COUNT(1) FROM control_profiles WHERE profile_id = ?1 AND is_active = 1",
+                [DEFAULT_GUEST_PROFILE_ID],
+                |row| row.get(0),
+            )
+            .map_err(map_db_err)?;
+        if active_count == 0 {
+            tx.execute(
+                "UPDATE control_profiles SET is_active = 1 WHERE id = 'ctrl-default'",
+                [],
+            )
+            .map_err(map_db_err)?;
+        }
+        tx.commit().map_err(map_db_err)?;
+        Ok(())
+    }
+
     fn lock_conn(&self) -> CoreResult<std::sync::MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| AppError::Internal {
             message: "database mutex poisoned".to_string(),
@@ -547,6 +777,199 @@ fn seed_guest_defaults(conn: &mut Connection) -> CoreResult<()> {
                 graphics_backend_to_str(spec.graphics_backend),
                 reduce
             ],
+        )
+        .map_err(map_db_err)?;
+    }
+
+    tx.commit().map_err(map_db_err)?;
+    seed_default_control_profiles(conn)?;
+    Ok(())
+}
+
+fn query_control_bindings(
+    conn: &Connection,
+    control_profile_id: &str,
+) -> CoreResult<Vec<ControlBindingRecord>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, control_profile_id, action_name, input_kind,
+                    host_key, android_target, norm_x, norm_y, sensitivity_mult, sort_order
+             FROM control_bindings
+             WHERE control_profile_id = ?1
+             ORDER BY sort_order ASC",
+        )
+        .map_err(map_db_err)?;
+
+    let bindings = stmt
+        .query_map([control_profile_id], |row| {
+            Ok(ControlBindingRecord {
+                id: row.get(0)?,
+                control_profile_id: row.get(1)?,
+                action_name: row.get(2)?,
+                input_kind: row.get(3)?,
+                host_key: row.get(4)?,
+                android_target: row.get(5)?,
+                norm_x: row.get(6)?,
+                norm_y: row.get(7)?,
+                sensitivity_mult: row.get(8)?,
+                sort_order: row.get(9)?,
+            })
+        })
+        .map_err(map_db_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(map_db_err)?;
+    Ok(bindings)
+}
+
+fn validate_control_profile_input(input: &UpsertControlProfileInput) -> CoreResult<()> {
+    let id = input.id.trim();
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return Err(AppError::validation("invalid control profile identifier"));
+    }
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 60 {
+        return Err(AppError::validation(
+            "control profile name must be between 1 and 60 characters",
+        ));
+    }
+    if !(0.1..=5.0).contains(&input.aim_sensitivity) {
+        return Err(AppError::validation(
+            "aimSensitivity must be between 0.1 and 5.0",
+        ));
+    }
+    if !(0.25..=4.0).contains(&input.mouse_dpi_scale) {
+        return Err(AppError::validation(
+            "mouseDpiScale must be between 0.25 and 4.0",
+        ));
+    }
+    if !(640..=3840).contains(&input.target_width) || !(480..=2160).contains(&input.target_height) {
+        return Err(AppError::validation(
+            "display resolution must be within 640x480 to 3840x2160",
+        ));
+    }
+    if !(120..=640).contains(&input.target_dpi) {
+        return Err(AppError::validation("targetDpi must be between 120 and 640"));
+    }
+    if !(15..=144).contains(&input.target_fps) {
+        return Err(AppError::validation("targetFps must be between 15 and 144"));
+    }
+    if input.bindings.len() > 64 {
+        return Err(AppError::validation("maximum 64 key/mouse bindings per profile"));
+    }
+    for b in &input.bindings {
+        if !matches!(
+            b.input_kind.as_str(),
+            "keyboard" | "mouse_button" | "mouse_aim" | "tap_zone"
+        ) {
+            return Err(AppError::validation(format!(
+                "invalid inputKind '{}'",
+                b.input_kind
+            )));
+        }
+        if b.action_name.trim().is_empty()
+            || b.host_key.trim().is_empty()
+            || b.android_target.trim().is_empty()
+        {
+            return Err(AppError::validation(
+                "control binding actionName, hostKey, and androidTarget cannot be empty",
+            ));
+        }
+        if let Some(nx) = b.norm_x {
+            if !(0.0..=1.0).contains(&nx) {
+                return Err(AppError::validation("normX must be between 0.0 and 1.0"));
+            }
+        }
+        if let Some(ny) = b.norm_y {
+            if !(0.0..=1.0).contains(&ny) {
+                return Err(AppError::validation("normY must be between 0.0 and 1.0"));
+            }
+        }
+        if !(0.1..=5.0).contains(&b.sensitivity_mult) {
+            return Err(AppError::validation(
+                "binding sensitivityMult must be between 0.1 and 5.0",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn seed_default_control_profiles(conn: &mut Connection) -> CoreResult<()> {
+    let existing: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM control_profiles WHERE profile_id = ?1",
+            [DEFAULT_GUEST_PROFILE_ID],
+            |row| row.get(0),
+        )
+        .map_err(map_db_err)?;
+    if existing > 0 {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(map_db_err)?;
+
+    tx.execute(
+        "INSERT INTO control_profiles (
+            id, profile_id, name, package_name, is_active,
+            aim_sensitivity, mouse_dpi_scale, invert_y, fullscreen_preferred,
+            target_width, target_height, target_dpi, target_fps
+         ) VALUES ('ctrl-default', ?1, 'Default Keyboard & Mouse', NULL, 1, 1.0, 1.0, 0, 0, 1280, 720, 240, 60)",
+        [DEFAULT_GUEST_PROFILE_ID],
+    )
+    .map_err(map_db_err)?;
+
+    let default_bindings = [
+        ("b-def-w", "Move Forward / Up", "keyboard", "KeyW", "qcode:w", None, None),
+        ("b-def-a", "Move Left", "keyboard", "KeyA", "qcode:a", None, None),
+        ("b-def-s", "Move Back / Down", "keyboard", "KeyS", "qcode:s", None, None),
+        ("b-def-d", "Move Right", "keyboard", "KeyD", "qcode:d", None, None),
+        ("b-def-spc", "Jump / Confirm", "keyboard", "Space", "qcode:spc", None, None),
+        ("b-def-esc", "Back / Pause", "keyboard", "Escape", "qcode:esc", None, None),
+        ("b-def-lmb", "Primary Click / Tap", "mouse_button", "MouseLeft", "btn:left", Some(0.50), Some(0.50)),
+        ("b-def-rmb", "Secondary Click", "mouse_button", "MouseRight", "btn:right", Some(0.85), Some(0.50)),
+    ];
+    for (idx, (bid, action, kind, key, target, nx, ny)) in default_bindings.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO control_bindings (
+                id, control_profile_id, action_name, input_kind,
+                host_key, android_target, norm_x, norm_y, sensitivity_mult, sort_order
+             ) VALUES (?1, 'ctrl-default', ?2, ?3, ?4, ?5, ?6, ?7, 1.0, ?8)",
+            params![bid, action, kind, key, target, *nx, *ny, idx as i32],
+        )
+        .map_err(map_db_err)?;
+    }
+
+    tx.execute(
+        "INSERT INTO control_profiles (
+            id, profile_id, name, package_name, is_active,
+            aim_sensitivity, mouse_dpi_scale, invert_y, fullscreen_preferred,
+            target_width, target_height, target_dpi, target_fps
+         ) VALUES ('ctrl-shooter', ?1, 'Arena Shooter Layout', NULL, 0, 1.35, 1.15, 0, 1, 1600, 900, 280, 60)",
+        [DEFAULT_GUEST_PROFILE_ID],
+    )
+    .map_err(map_db_err)?;
+
+    let shooter_bindings = [
+        ("b-sht-w", "D-Pad Forward", "tap_zone", "KeyW", "tap:0.18,0.62", Some(0.18), Some(0.62)),
+        ("b-sht-a", "D-Pad Left", "tap_zone", "KeyA", "tap:0.12,0.72", Some(0.12), Some(0.72)),
+        ("b-sht-s", "D-Pad Back", "tap_zone", "KeyS", "tap:0.18,0.82", Some(0.18), Some(0.82)),
+        ("b-sht-d", "D-Pad Right", "tap_zone", "KeyD", "tap:0.24,0.72", Some(0.24), Some(0.72)),
+        ("b-sht-fire", "Fire Weapon", "tap_zone", "MouseLeft", "tap:0.86,0.74", Some(0.86), Some(0.74)),
+        ("b-sht-aim", "ADS / Scope", "tap_zone", "MouseRight", "tap:0.90,0.46", Some(0.90), Some(0.46)),
+        ("b-sht-jump", "Jump / Vault", "tap_zone", "Space", "tap:0.92,0.60", Some(0.92), Some(0.60)),
+        ("b-sht-reload", "Reload", "tap_zone", "KeyR", "tap:0.75,0.86", Some(0.75), Some(0.86)),
+    ];
+    for (idx, (bid, action, kind, key, target, nx, ny)) in shooter_bindings.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO control_bindings (
+                id, control_profile_id, action_name, input_kind,
+                host_key, android_target, norm_x, norm_y, sensitivity_mult, sort_order
+             ) VALUES (?1, 'ctrl-shooter', ?2, ?3, ?4, ?5, ?6, ?7, 1.0, ?8)",
+            params![bid, action, kind, key, target, *nx, *ny, idx as i32],
         )
         .map_err(map_db_err)?;
     }
@@ -676,5 +1099,106 @@ mod tests {
             states,
             vec![("org.fdroid.fdroid".to_string(), "downloaded".to_string())]
         );
+    }
+
+    #[test]
+    fn control_profiles_seed_persist_and_switch_cleanly() {
+        let db = Database::open_in_memory().expect("open memory DB");
+        let list = db.list_control_profiles().expect("seed profiles exist");
+        assert!(list.len() >= 2);
+        let active = db.get_active_control_profile().expect("active profile");
+        assert_eq!(active.id, "ctrl-default");
+        assert!(!active.bindings.is_empty());
+
+        let custom = db
+            .upsert_control_profile(&UpsertControlProfileInput {
+                id: "ctrl-poc-custom".to_string(),
+                name: "PoC Game Profile".to_string(),
+                package_name: Some("com.fflauncher.poctest".to_string()),
+                aim_sensitivity: 1.8,
+                mouse_dpi_scale: 1.25,
+                invert_y: true,
+                fullscreen_preferred: true,
+                target_width: 1920,
+                target_height: 1080,
+                target_dpi: 320,
+                target_fps: 90,
+                bindings: vec![UpsertControlBindingInput {
+                    id: "b-custom-1".to_string(),
+                    action_name: "Center Tap".to_string(),
+                    input_kind: "tap_zone".to_string(),
+                    host_key: "KeyF".to_string(),
+                    android_target: "tap:0.50,0.50".to_string(),
+                    norm_x: Some(0.5),
+                    norm_y: Some(0.5),
+                    sensitivity_mult: 1.0,
+                }],
+            })
+            .expect("upsert custom profile");
+        assert_eq!(custom.target_width, 1920);
+        assert_eq!(custom.bindings.len(), 1);
+
+        let pkg_lookup = db
+            .get_control_profile_for_package("com.fflauncher.poctest")
+            .expect("package profile lookup");
+        assert_eq!(pkg_lookup.id, "ctrl-poc-custom");
+
+        let switched = db
+            .set_active_control_profile("ctrl-poc-custom")
+            .expect("activate custom profile");
+        assert!(switched.is_active);
+
+        db.delete_control_profile("ctrl-poc-custom")
+            .expect("delete custom falls back to ctrl-default");
+        assert_eq!(
+            db.get_active_control_profile().expect("fallback active").id,
+            "ctrl-default"
+        );
+        assert!(db.delete_control_profile("ctrl-default").is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_control_profile_inputs() {
+        let db = Database::open_in_memory().unwrap();
+        let bad_sens = UpsertControlProfileInput {
+            id: "ctrl-bad".to_string(),
+            name: "Bad".to_string(),
+            package_name: None,
+            aim_sensitivity: 10.0,
+            mouse_dpi_scale: 1.0,
+            invert_y: false,
+            fullscreen_preferred: false,
+            target_width: 1280,
+            target_height: 720,
+            target_dpi: 240,
+            target_fps: 60,
+            bindings: vec![],
+        };
+        assert!(db.upsert_control_profile(&bad_sens).is_err());
+
+        let bad_coords = UpsertControlProfileInput {
+            id: "ctrl-bad-2".to_string(),
+            name: "Bad2".to_string(),
+            package_name: None,
+            aim_sensitivity: 1.0,
+            mouse_dpi_scale: 1.0,
+            invert_y: false,
+            fullscreen_preferred: false,
+            target_width: 1280,
+            target_height: 720,
+            target_dpi: 240,
+            target_fps: 60,
+            bindings: vec![UpsertControlBindingInput {
+                id: "b1".to_string(),
+                action_name: "Tap".to_string(),
+                input_kind: "tap_zone".to_string(),
+                host_key: "KeyK".to_string(),
+                android_target: "tap:1.5,0.5".to_string(),
+                norm_x: Some(1.5),
+                norm_y: Some(0.5),
+                sensitivity_mult: 1.0,
+            }],
+        };
+        assert!(db.upsert_control_profile(&bad_coords).is_err());
     }
 }

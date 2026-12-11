@@ -571,6 +571,102 @@ impl AdbBridge {
         Ok(report)
     }
 
+    /// Applies resolution, density, and framework `peak_refresh_rate` live on a running guest.
+    pub fn apply_display_settings(
+        &self,
+        width: u32,
+        height: u32,
+        dpi: u16,
+        fps_cap: u16,
+    ) -> CoreResult<()> {
+        if !(640..=3840).contains(&width) || !(480..=2160).contains(&height) {
+            return Err(AppError::validation(
+                "display resolution must be within 640x480 to 3840x2160",
+            ));
+        }
+        if !(120..=640).contains(&dpi) {
+            return Err(AppError::validation("display DPI must be between 120 and 640"));
+        }
+        if !(15..=144).contains(&fps_cap) {
+            return Err(AppError::validation("FPS target must be between 15 and 144"));
+        }
+
+        let size_arg = format!("{width}x{height}");
+        let out_size = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "size", &size_arg])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb wm size failed: {err}")))?;
+        if !out_size.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb wm size error: {}",
+                String::from_utf8_lossy(&out_size.stderr).trim()
+            )));
+        }
+
+        let dpi_arg = dpi.to_string();
+        let out_dpi = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "density", &dpi_arg])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb wm density failed: {err}")))?;
+        if !out_dpi.status.success() {
+            return Err(AppError::runtime(format!(
+                "adb wm density error: {}",
+                String::from_utf8_lossy(&out_dpi.stderr).trim()
+            )));
+        }
+
+        let fps_arg = fps_cap.to_string();
+        let _ = Command::new(&self.adb_path)
+            .args([
+                "-s",
+                &self.serial,
+                "shell",
+                "settings",
+                "put",
+                "system",
+                "peak_refresh_rate",
+                &fps_arg,
+            ])
+            .output();
+
+        info!(
+            serial = %self.serial,
+            width,
+            height,
+            dpi,
+            fps_cap,
+            "applied live Android guest display & refresh profile"
+        );
+        Ok(())
+    }
+
+    pub fn query_display_settings(&self) -> CoreResult<(Option<String>, Option<String>)> {
+        let out_size = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "size"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb query wm size failed: {err}")))?;
+        let out_dpi = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "density"])
+            .output()
+            .map_err(|err| AppError::runtime(format!("adb query wm density failed: {err}")))?;
+        let size_s = String::from_utf8_lossy(&out_size.stdout).trim().to_string();
+        let dpi_s = String::from_utf8_lossy(&out_dpi.stdout).trim().to_string();
+        Ok((
+            if size_s.is_empty() { None } else { Some(size_s) },
+            if dpi_s.is_empty() { None } else { Some(dpi_s) },
+        ))
+    }
+
+    pub fn reset_display_settings(&self) -> CoreResult<()> {
+        let _ = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "size", "reset"])
+            .output();
+        let _ = Command::new(&self.adb_path)
+            .args(["-s", &self.serial, "shell", "wm", "density", "reset"])
+            .output();
+        Ok(())
+    }
+
     pub fn launch_package(&self, package_name: &str) -> CoreResult<()> {
         let pkg = validate_package_name(package_name)?;
         let output = Command::new(&self.adb_path)
@@ -711,6 +807,13 @@ mod tests {
         assert!(msg.contains("Native ABI mismatch"));
         let sig = summarize_install_failure("", "INSTALL_PARSE_FAILED_NO_CERTIFICATES");
         assert!(sig.contains("signature error"));
+
+        let Ok(bridge) = AdbBridge::discover(59999) else {
+            return;
+        };
+        assert!(bridge.apply_display_settings(300, 720, 240, 60).is_err());
+        assert!(bridge.apply_display_settings(1280, 720, 90, 60).is_err());
+        assert!(bridge.apply_display_settings(1280, 720, 240, 300).is_err());
     }
 
     #[test]

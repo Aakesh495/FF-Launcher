@@ -3,6 +3,7 @@ export type NavSectionId =
   | "store"
   | "library"
   | "downloads"
+  | "controls"
   | "runtime"
   | "performance"
   | "settings"
@@ -274,6 +275,69 @@ export interface RuntimeSessionStatusDto {
   lastError: string | null;
 }
 
+export interface ControlBindingDto {
+  id: string;
+  controlProfileId: string;
+  actionName: string;
+  inputKind: "keyboard" | "mouse_button" | "mouse_aim" | "tap_zone";
+  hostKey: string;
+  androidTarget: string;
+  normX: number | null;
+  normY: number | null;
+  sensitivityMult: number;
+  sortOrder: number;
+}
+
+export interface ControlProfileDto {
+  id: string;
+  profileId: string;
+  name: string;
+  packageName: string | null;
+  isActive: boolean;
+  aimSensitivity: number;
+  mouseDpiScale: number;
+  invertY: boolean;
+  fullscreenPreferred: boolean;
+  targetWidth: number;
+  targetHeight: number;
+  targetDpi: number;
+  targetFps: number;
+  updatedAt: string;
+  bindings: ControlBindingDto[];
+}
+
+export interface UpsertControlBindingInputDto {
+  id: string;
+  actionName: string;
+  inputKind: "keyboard" | "mouse_button" | "mouse_aim" | "tap_zone";
+  hostKey: string;
+  androidTarget: string;
+  normX: number | null;
+  normY: number | null;
+  sensitivityMult: number;
+}
+
+export interface UpsertControlProfileInputDto {
+  id: string;
+  name: string;
+  packageName: string | null;
+  aimSensitivity: number;
+  mouseDpiScale: number;
+  invertY: boolean;
+  fullscreenPreferred: boolean;
+  targetWidth: number;
+  targetHeight: number;
+  targetDpi: number;
+  targetFps: number;
+  bindings: UpsertControlBindingInputDto[];
+}
+
+export interface InputDispatchResultDto {
+  dispatched: boolean;
+  latencyMicros: number;
+  resolvedTarget: string;
+}
+
 export const RUNTIME_STATUS_EVENT = "runtime://status";
 export const DOWNLOAD_PROGRESS_EVENT = "downloads://progress";
 
@@ -304,5 +368,13 @@ export const IPC_COMMANDS = {
   INSTALL_DOWNLOADED_APK: "install_downloaded_apk",
   INSPECT_APK_FILE: "inspect_apk_file",
   INSTALL_LOCAL_PACKAGE: "install_local_package",
+  LIST_CONTROL_PROFILES: "list_control_profiles",
+  GET_ACTIVE_CONTROL_PROFILE: "get_active_control_profile",
+  UPSERT_CONTROL_PROFILE: "upsert_control_profile",
+  SET_ACTIVE_CONTROL_PROFILE: "set_active_control_profile",
+  DELETE_CONTROL_PROFILE: "delete_control_profile",
+  APPLY_RUNTIME_DISPLAY_SETTINGS: "apply_runtime_display_settings",
+  DISPATCH_CONTROL_ACTION: "dispatch_control_action",
+  DISPATCH_QMP_EVENTS: "dispatch_qmp_events",
   GET_HARDWARE_ASSESSMENT: "get_hardware_assessment",
 } as const;

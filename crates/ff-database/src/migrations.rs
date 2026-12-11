@@ -8,11 +8,18 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "001_initial_schema",
-    sql: include_str!("../migrations/001_initial_schema.sql"),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "001_initial_schema",
+        sql: include_str!("../migrations/001_initial_schema.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "002_gaming_controls",
+        sql: include_str!("../migrations/002_gaming_controls.sql"),
+    },
+];
 
 pub fn run_migrations(conn: &mut Connection) -> CoreResult<()> {
     conn.execute_batch(
