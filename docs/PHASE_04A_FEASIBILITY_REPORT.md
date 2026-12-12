@@ -19,7 +19,7 @@ Every finding in this document uses one of four strict classifications grounded 
 
 ## 1. Deliverable 4 — Android Runtime Prerequisite Status
 
-Live re-verification of the provisioned WHPX Android 14 runtime (`C:\Users\aakes\AppData\Local\FFLauncher\runtimes\android-14-x86_64`) surfaced both confirmed capabilities and a previously hidden test-fixture bug that **must** be remediated before Phase 04B package/game testing.
+Live re-verification of the provisioned WHPX Android 14 runtime (`%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64`) surfaced both confirmed capabilities and a previously hidden test-fixture bug that **must** be remediated before Phase 04B package/game testing.
 
 | Prerequisite Check | Classification | Empirical Evidence (2026-12-11) |
 |---|---|---|

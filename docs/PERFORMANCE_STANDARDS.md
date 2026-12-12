@@ -88,3 +88,20 @@ Measured via `phase07_performance_center_telemetry_and_clamping_e2e` on host har
 
 - **Main-Thread IPC Offloading (`apps/desktop/src-tauri/src/commands.rs`):** Converted 13 ADB, APK inspection, Win32 telemetry, and shutdown commands (`install_downloaded_apk`, `inspect_apk_file`, `install_local_package`, `upsert_control_profile`, `set_active_control_profile`, `apply_runtime_display_settings`, `sync_and_list_my_games`, `launch_installed_game`, `stop_running_game`, `uninstall_installed_game`, `get_hardware_assessment`, `get_live_telemetry`, `shutdown_runtime`) from synchronous handlers to `async fn` + `tokio::task::spawn_blocking`, keeping zero synchronous subprocess/Win32 stalls on Tauri's main UI event loop.
 - **Re-Verified 4-Profile + Live WHPX Telemetry Run (`phase07_performance_center_telemetry_and_clamping_e2e`):** `41.03 s` total (`38.24 s` inner timer); `Potato`, `Balanced`, `Performance`, and clamped `Custom` (`8 vCPU / 7,855 MB / 90 FPS`) verified; live snapshot `237.04 ms`, Host `62.0%` CPU / `13,158 / 15,711 MB` RAM, Runner WS `9.7 MB`, WHPX VM (`PID 9996`) `32.7%` CPU, `2,528.5 MB` WS, `4,316.7 MB` Commit.
+
+---
+
+## 6. Phase 09 Release Candidate Before/After Benchmarks (2026-12-12)
+
+Measured on primary Windows 11 x64 host (AMD Ryzen 7 5825U, 16 GB RAM, AMD Radeon Graphics) comparing **Phase 00 Baseline (`ff-launcher-desktop.exe`)** against **Phase 09 RC (`0.1.0`, `ff-launcher-desktop.exe`)**:
+
+| Benchmark | Phase 00 Baseline | Phase 09 RC Measured | Notes |
+|---|---|---|---|
+| **Desktop Cold Window Open** | `1,947.5 ms` (`MainWindowHandle`) | **`150.7 ms`** (visible `FF Launcher` HWND) | Release build lazy-loads secondary views; non-blocking startup (`exit 0`) |
+| **Desktop Warm Window Open** | `1,650.6 ms` (`MainWindowHandle`) | **`63.1 ms`** (visible `FF Launcher` HWND) | WebView2 runtime warm cache active |
+| **Full Process Tree Idle Memory (`7` procs)** | `381.75 MB` WS (`185.15 MB` Priv) | **`374.95 MB` WS** (cold) / `379.23 MB` WS (warm) | Main Rust process: `42.62 MB` WS / `10.20 MB` Private Commit |
+| **Main Process CPU During 5s Open/Idle** | `0.000%` (later settled) | `1.875%`–`2.812%` (first 5s startup+async fetch window) | Drops to zero timers when Runtime Center / Performance view idle |
+| **AOSP 14 WHPX Cold Boot (`sys.boot_completed=1`)** | Early boot only (`8.305 s`, blocked before completion) | **`23.95 s`** (Cycle 1) / **`27.00–31.16 s`** (restarts) | Hardware `gfxstream` AMD Radeon ES 3.1 + Vulkan 1.3 (`phase01_runtime_e2e`) |
+| **ADB Connect & Live Control QMP Dispatch** | `105.8 ms` ADB (`adb.exe` spawn per key unmeasured) | `5.37–6.24 ms` QMP (`TCP_NODELAY`) | `phase05_controls_e2e` verified live resolution + DPI + fullscreen |
+| **Batched Guest PM Sync (`adb pm + ps + dumpsys`)** | Not implemented | **`1,609 ms`** (`phase06_my_games_e2e`) | Single batched ADB invocation + single SQLite transaction |
+| **Win32 Live Telemetry Snapshot** | Not implemented | **`224.92 ms`** (`phase07_performance_e2e`) | Zero child spawns; WHPX VM tree `2,552.0 MB` WS / `4,376.6 MB` Commit |

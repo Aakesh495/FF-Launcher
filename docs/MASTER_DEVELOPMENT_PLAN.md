@@ -78,7 +78,7 @@ Progression strictly obeys dependency gates: a dependent phase cannot begin unti
 | **06** | **My Games** | Real guest package manager synchronization (`pm list packages`), Launch/Update/Uninstall backed by actual Android state | **Completed (2026-12-11 — Verified via `phase06_live_my_games_pm_sync_play_and_uninstall_e2e`)** |
 | **07** | **Performance Center** | Balanced / Performance / Low Resource / Custom profiles, hardware-clamped VM/graphics/frame-pacing tuning, live Win32 + runtime telemetry | **Completed (2026-12-11 — Verified via `phase07_performance_center_telemetry_and_clamping_e2e`)** |
 | **08** | **Code Quality & Accessibility** | Zero production `expect`/`unwrap`/`panic`, full WCAG 2.2 AA compliance, security review | **Completed (2026-12-12 — 0 Clippy Warnings, 13 Async Offloaded IPCs, WCAG Code Audit)** |
-| **09** | **QA & Production Release** | Clean install, long-run soak, security/accessibility tests, before/after benchmarks, signed/verified Windows installer (`MSI`/`NSIS`) | **Ready Next (Pending Phase 08 Approval)** |
+| **09** | **QA & Production Release** | Clean install, long-run soak, security/accessibility tests, before/after benchmarks, signed/verified Windows installer (`MSI`/`NSIS`) | **Release Candidate Verified (2026-12-12 — All 7 Live E2Es + NSIS/MSI Extract/Benchmarks Passed; Unsigned; Pending License & GitHub Publish)** |
 
 ---
 
