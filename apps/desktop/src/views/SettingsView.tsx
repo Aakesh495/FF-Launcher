@@ -81,7 +81,7 @@ export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
               onClick={handleSave}
               className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:opacity-60"
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
               {saving ? "Saving..." : "Save Settings"}
             </button>
           </div>
@@ -89,14 +89,18 @@ export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
       />
 
       {saveMessage && (
-        <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+        <div
+          role={saveMessage.startsWith("Save failed:") ? "alert" : "status"}
+          aria-live="polite"
+          className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200"
+        >
           {saveMessage}
         </div>
       )}
 
       <Card>
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <Sliders className="h-4 w-4 text-cyan-400" />
+          <Sliders className="h-4 w-4 text-cyan-400" aria-hidden="true" />
           Default Performance Profile
         </h2>
         <ProfileSelector selected={profile} onChange={setProfile} />
@@ -162,7 +166,7 @@ export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
 
         <Card>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <FolderCog className="h-4 w-4 text-violet-400" />
+            <FolderCog className="h-4 w-4 text-violet-400" aria-hidden="true" />
             Resolved Local Storage Directories
           </h2>
           <dl className="mt-4 space-y-3 text-xs">

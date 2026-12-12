@@ -270,28 +270,28 @@ export function PerformanceView({
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
-          icon={<Cpu className="h-4 w-4 text-cyan-400" />}
+          icon={<Cpu className="h-4 w-4 text-cyan-400" aria-hidden="true" />}
           label="Host CPU Utilization"
           value={cpuValue}
           hint={`${diagnostics.cpuLogicalCores} logical threads • ${diagnostics.cpuIdentifier ?? diagnostics.cpuArch}`}
           accent="cyan"
         />
         <StatTile
-          icon={<HardDrive className="h-4 w-4 text-violet-400" />}
+          icon={<HardDrive className="h-4 w-4 text-violet-400" aria-hidden="true" />}
           label="Host RAM In Use"
           value={memoryValue}
           hint={`Disk: ${freeDiskLabel} • Launcher: ${telemetry?.launcherMemoryMb !== null && telemetry?.launcherMemoryMb !== undefined ? `${telemetry.launcherMemoryMb} MB` : "—"}`}
           accent="violet"
         />
         <StatTile
-          icon={<MonitorCheck className="h-4 w-4 text-cyan-400" />}
+          icon={<MonitorCheck className="h-4 w-4 text-cyan-400" aria-hidden="true" />}
           label="Display Adapter (Win32)"
           value={gpuLabel}
           hint={`GPU %: ${telemetry?.gpuUsagePercent !== null && telemetry?.gpuUsagePercent !== undefined ? `${telemetry.gpuUsagePercent.toFixed(1)}%` : "Unavailable"} • VRAM: ${telemetry?.gpuMemoryMb !== null && telemetry?.gpuMemoryMb !== undefined ? `${telemetry.gpuMemoryMb} MB` : "Unavailable"}`}
           accent="cyan"
         />
         <StatTile
-          icon={<Activity className="h-4 w-4 text-emerald-400" />}
+          icon={<Activity className="h-4 w-4 text-emerald-400" aria-hidden="true" />}
           label="Clamped VM Target"
           value={
             assessment
@@ -312,7 +312,7 @@ export function PerformanceView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                <Gauge className="h-4 w-4 text-cyan-400" />
+                <Gauge className="h-4 w-4 text-cyan-400" aria-hidden="true" />
                 Live Launcher & Runtime VM Telemetry
               </h2>
               <p className="mt-0.5 text-xs text-zinc-400">
@@ -326,6 +326,7 @@ export function PerformanceView({
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-60"
             >
               <RefreshCw
+                aria-hidden="true"
                 className={`h-3.5 w-3.5 ${sampling ? "animate-spin" : ""}`}
               />
               Sample Now
@@ -398,7 +399,7 @@ export function PerformanceView({
                     }`}
                   >
                     {option.id === "idle" && (
-                      <PauseCircle className="mr-1 inline h-3 w-3" />
+                      <PauseCircle className="mr-1 inline h-3 w-3" aria-hidden="true" />
                     )}
                     {option.label}
                   </button>
@@ -410,13 +411,13 @@ export function PerformanceView({
 
         <Card>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <Thermometer className="h-4 w-4 text-violet-400" />
+            <Thermometer className="h-4 w-4 text-violet-400" aria-hidden="true" />
             Power, Throttling & Honest Sensor Boundaries
           </h2>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
             <div className="rounded-lg border border-zinc-800/80 bg-[#0b0d14] p-3">
               <div className="flex items-center gap-1.5 text-zinc-400">
-                <BatteryCharging className="h-3.5 w-3.5 text-emerald-400" />
+                <BatteryCharging className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                 Windows Power & Throttling
               </div>
               <div className="mt-1 font-medium text-zinc-100">
@@ -473,7 +474,7 @@ export function PerformanceView({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <Sliders className="h-4 w-4 text-cyan-400" />
+              <Sliders className="h-4 w-4 text-cyan-400" aria-hidden="true" />
               Resource Allocation Profile
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
@@ -499,14 +500,18 @@ export function PerformanceView({
               onClick={() => void handleSaveProfile()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:opacity-60"
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
               {saving ? "Saving..." : "Save Profile & Resources"}
             </button>
           </div>
         </div>
 
         {saveMessage && (
-          <div className="mb-4 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+          <div
+            role={saveMessage.startsWith("Save failed:") ? "alert" : "status"}
+            aria-live="polite"
+            className="mb-4 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200"
+          >
             {saveMessage}
           </div>
         )}

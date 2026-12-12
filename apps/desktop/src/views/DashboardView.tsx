@@ -67,13 +67,13 @@ export function DashboardView({
   return (
     <div className="space-y-6">
       <section className="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-[#141827] via-[#0e111b] to-[#0a0c13] p-6">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-violet-600/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-violet-600/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
 
         <div className="relative flex flex-wrap items-start justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill label="Phase 02 — Gaming Dashboard" tone="cyan" />
+              <StatusPill label="FF Gaming Dashboard" tone="cyan" />
               <StatusPill
                 label={
                   source === "tauri_ipc"
@@ -100,7 +100,7 @@ export function DashboardView({
               onClick={() => onNavigate("runtime")}
               className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-sm font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25"
             >
-              <Cpu className="h-4 w-4" />
+              <Cpu className="h-4 w-4" aria-hidden="true" />
               FF Runtime
             </button>
             <button
@@ -108,7 +108,7 @@ export function DashboardView({
               onClick={() => onNavigate("settings")}
               className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/90 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-800"
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-4 w-4" aria-hidden="true" />
               Settings
             </button>
           </div>
@@ -123,21 +123,21 @@ export function DashboardView({
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
-          icon={<Cpu className="h-4 w-4 text-cyan-400" />}
+          icon={<Cpu className="h-4 w-4 text-cyan-400" aria-hidden="true" />}
           label="Host CPU & Arch"
           value={`${diagnostics.cpuArch} • ${diagnostics.cpuLogicalCores} Threads`}
           hint={diagnostics.cpuIdentifier ?? "Processor identifier unavailable"}
           accent="cyan"
         />
         <StatTile
-          icon={<HardDrive className="h-4 w-4 text-violet-400" />}
+          icon={<HardDrive className="h-4 w-4 text-violet-400" aria-hidden="true" />}
           label="Host RAM (Live Win32)"
           value={memorySummary}
           hint={`Active preset: ${bootstrap.performanceProfile}`}
           accent="violet"
         />
         <StatTile
-          icon={<Layers className="h-4 w-4 text-cyan-400" />}
+          icon={<Layers className="h-4 w-4 text-cyan-400" aria-hidden="true" />}
           label="FF Runtime"
           value={runtimeSession.lifecycleState}
           hint={
@@ -148,7 +148,7 @@ export function DashboardView({
           accent="cyan"
         />
         <StatTile
-          icon={<Download className="h-4 w-4 text-emerald-400" />}
+          icon={<Download className="h-4 w-4 text-emerald-400" aria-hidden="true" />}
           label="My Games & Downloads"
           value={`${installedCount} Installed`}
           hint={`${downloadedCount} downloaded awaiting install • Open My Games`}
@@ -160,17 +160,17 @@ export function DashboardView({
         <Card className="lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-violet-400" />
+              <Sparkles className="h-4 w-4 text-violet-400" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-zinc-100">
                 Primary Integration Target
               </h2>
             </div>
-            <StatusPill label="Preview Target • Phase 8 Gate" tone="amber" />
+            <StatusPill label="ARM64 Blocked on x86_64" tone="amber" />
           </div>
           <div className="mt-4 flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0b0d14] p-4 sm:flex-row sm:items-center">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <Gamepad2 className="h-5 w-5 text-cyan-300" />
+                <Gamepad2 className="h-5 w-5 text-cyan-300" aria-hidden="true" />
                 <span className="text-base font-semibold text-white">
                   Free Fire
                 </span>
@@ -179,9 +179,9 @@ export function DashboardView({
                 </span>
               </div>
               <p className="max-w-xl text-xs leading-relaxed text-zinc-400">
-                First target game for FF Launcher. Actual package compatibility,
-                ARM translation requirements, and publisher distribution rules
-                will be verified on the live runtime in Phase 8.
+                ARM64 commercial title requiring licensed GMS and authorized
+                ARM64 binary translation (blocked on pure 64-bit AOSP x86_64).
+                Use authorized x86_64 open-source builds or local APKs in Store.
               </p>
             </div>
             <button
@@ -190,7 +190,7 @@ export function DashboardView({
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-medium text-violet-200 transition-colors hover:bg-violet-500/25"
             >
               View in FF Store
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
 
@@ -228,7 +228,7 @@ export function DashboardView({
 
         <Card>
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <Terminal className="h-4 w-4 text-violet-400" />
+            <Terminal className="h-4 w-4 text-violet-400" aria-hidden="true" />
             Host Environment & Paths
           </div>
           <dl className="mt-4 space-y-3 text-xs">

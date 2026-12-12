@@ -8,19 +8,14 @@ pub enum AccountMode {
     Guest,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PerformanceProfile {
     Potato,
+    #[default]
     Balanced,
     Performance,
     Custom,
-}
-
-impl Default for PerformanceProfile {
-    fn default() -> Self {
-        Self::Balanced
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

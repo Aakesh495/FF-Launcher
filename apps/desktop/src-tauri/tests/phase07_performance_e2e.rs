@@ -23,7 +23,17 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
     assert_eq!(MonitoringMode::Background.sampling_interval_ms(), Some(7000));
     assert_eq!(MonitoringMode::Idle.sampling_interval_ms(), None);
 
-    // 2. Verify host-protected Custom profile clamping on actual developer hardware.
+    // 2. Verify all four profiles + host-protected Custom clamping on actual developer hardware.
+    let potato = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Potato, None, None, None)
+        .expect("assess potato hardware");
+    let balanced = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Balanced, None, None, None)
+        .expect("assess balanced hardware");
+    let perf = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Performance, None, None, None)
+        .expect("assess performance hardware");
+    assert!(potato.clamped_vm_spec.memory_mb <= balanced.clamped_vm_spec.memory_mb);
+    assert!(balanced.clamped_vm_spec.memory_mb <= perf.clamped_vm_spec.memory_mb);
+    assert!(potato.clamped_vm_spec.fps_cap < balanced.clamped_vm_spec.fps_cap);
+
     let clamped_custom = assess_hardware_with_override(
         &paths.data_dir,
         PerformanceProfile::Custom,

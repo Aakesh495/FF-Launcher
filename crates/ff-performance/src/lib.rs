@@ -556,9 +556,10 @@ mod win32_telemetry {
         let mut sampled_any = false;
 
         for pid in pids {
-            // SAFETY: Handle opened with limited query + VM read rights and closed immediately.
+            // SAFETY: OpenProcess returns null or a valid query handle closed below before continuing.
             let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid) };
             let handle = if h == 0 {
+                // SAFETY: Retry with minimal query right if target denies VM_READ; null handled below.
                 unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) }
             } else {
                 h
@@ -576,6 +577,7 @@ mod win32_telemetry {
             let mut kt = ct;
             let mut ut = ct;
 
+            // SAFETY: `handle` is non-zero from OpenProcess above, output structs are valid stack locals, and CloseHandle runs unconditionally.
             unsafe {
                 if K32GetProcessMemoryInfo(handle, &mut pmc, pmc.cb) != 0 {
                     total_ws = total_ws.saturating_add(pmc.working_set_size as u64);

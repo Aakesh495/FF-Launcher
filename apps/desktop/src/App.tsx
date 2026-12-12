@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import type {
   NavSectionId,
@@ -48,6 +48,9 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<ShellSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const openDrawerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeDrawerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasMobileOpenRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,8 +111,14 @@ export function App() {
 
   useEffect(() => {
     if (!mobileMenuOpen) {
+      if (wasMobileOpenRef.current) {
+        openDrawerBtnRef.current?.focus();
+      }
+      wasMobileOpenRef.current = false;
       return;
     }
+    wasMobileOpenRef.current = true;
+    closeDrawerBtnRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMobileMenuOpen(false);
@@ -264,6 +273,7 @@ export function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <button
+            ref={closeDrawerBtnRef}
             type="button"
             aria-label="Close navigation menu"
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
@@ -283,6 +293,7 @@ export function App() {
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800/80 bg-[#0b0d14]/90 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
+              ref={openDrawerBtnRef}
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 md:hidden"

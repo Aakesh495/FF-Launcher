@@ -162,10 +162,10 @@ fn probe_whpx_capability() -> (VirtualizationSupport, String) {
     type WhvGetCapabilityFn =
         unsafe extern "system" fn(u32, *mut u32, u32, *mut u32) -> i32;
 
-    // SAFETY: Loading WinHvPlatform.dll dynamically with null-terminated ASCII names avoids
+    // SAFETY: Loading WinHvPlatform.dll dynamically with static nul-terminated C strings avoids
     // hard load-time failure on Windows builds lacking the WHPX feature DLL.
     unsafe {
-        let module = LoadLibraryA(b"WinHvPlatform.dll\0".as_ptr());
+        let module = LoadLibraryA(c"WinHvPlatform.dll".as_ptr().cast());
         if module.is_null() {
             return (
                 VirtualizationSupport::Unsupported,
@@ -173,7 +173,7 @@ fn probe_whpx_capability() -> (VirtualizationSupport, String) {
             );
         }
 
-        let proc = GetProcAddress(module, b"WHvGetCapability\0".as_ptr());
+        let proc = GetProcAddress(module, c"WHvGetCapability".as_ptr().cast());
         if proc.is_null() {
             FreeLibrary(module);
             return (

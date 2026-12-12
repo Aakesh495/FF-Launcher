@@ -509,7 +509,7 @@ export function ControlsView({ snapshot, onSessionUpdate }: ControlsViewProps) {
               value={packageName}
               onChange={(e) => setPackageName(e.target.value)}
               placeholder="e.g. com.fflauncher.poctest"
-              className="mt-1 w-full rounded-lg border border-zinc-800 bg-[#0b0d14] px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500/50 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-zinc-800 bg-[#0b0d14] px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-400 focus:border-cyan-500/50 focus:outline-none"
             />
           </div>
 
@@ -745,7 +745,7 @@ export function ControlsView({ snapshot, onSessionUpdate }: ControlsViewProps) {
               Viewport Overlay Map ({targetWidth}×{targetHeight})
             </h2>
             <span className="text-[11px] text-zinc-400">
-              Click canvas to place selected pin
+              Click canvas or use Arrow keys on pins
             </span>
           </div>
 
@@ -764,10 +764,41 @@ export function ControlsView({ snapshot, onSessionUpdate }: ControlsViewProps) {
                   <button
                     key={b.id}
                     type="button"
+                    onFocus={() => setSelectedBindingId(b.id)}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       setSelectedBindingId(b.id);
                     }}
+                    onKeyDown={(ev) => {
+                      const step = ev.shiftKey ? 0.05 : 0.01;
+                      let dx = 0;
+                      let dy = 0;
+                      if (ev.key === "ArrowLeft") dx = -step;
+                      else if (ev.key === "ArrowRight") dx = step;
+                      else if (ev.key === "ArrowUp") dy = -step;
+                      else if (ev.key === "ArrowDown") dy = step;
+                      else return;
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      const nx = Math.max(0, Math.min(1, Number(((b.normX ?? 0.5) + dx).toFixed(3))));
+                      const ny = Math.max(0, Math.min(1, Number(((b.normY ?? 0.5) + dy).toFixed(3))));
+                      setBindings((prev) =>
+                        prev.map((x) =>
+                          x.id === b.id
+                            ? {
+                                ...x,
+                                normX: nx,
+                                normY: ny,
+                                androidTarget:
+                                  x.androidTarget.startsWith("tap:")
+                                    ? `tap:${nx.toFixed(2)},${ny.toFixed(2)}`
+                                    : x.androidTarget,
+                              }
+                            : x
+                        )
+                      );
+                    }}
+                    aria-label={`${b.actionName} (${b.hostKey}) pin at ${Math.round((b.normX ?? 0.5) * 100)}%, ${Math.round((b.normY ?? 0.5) * 100)}%. Use arrow keys to nudge`}
                     style={{
                       left: `${(b.normX ?? 0.5) * 100}%`,
                       top: `${(b.normY ?? 0.5) * 100}%`,
@@ -810,6 +841,7 @@ export function ControlsView({ snapshot, onSessionUpdate }: ControlsViewProps) {
                 <div
                   key={b.id}
                   onClick={() => setSelectedBindingId(b.id)}
+                  onFocusCapture={() => setSelectedBindingId(b.id)}
                   className={`grid grid-cols-1 gap-2 rounded-lg border p-2.5 text-xs sm:grid-cols-12 sm:items-center ${
                     isSelected
                       ? "border-cyan-500/50 bg-cyan-950/15"

@@ -90,6 +90,8 @@ pub fn protect_secret_dpapi(plaintext: &[u8]) -> CoreResult<Vec<u8>> {
         });
     }
 
+    // SAFETY: `CryptProtectData` succeeded with non-null `out_blob.pbData` and `out_blob.cbData` bytes;
+    // copies ciphertext into Vec and frees Windows-owned memory with `LocalFree`.
     let encrypted = unsafe {
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
         let vec = slice.to_vec();
@@ -159,6 +161,8 @@ pub fn unprotect_secret_dpapi(ciphertext: &[u8]) -> CoreResult<Vec<u8>> {
         });
     }
 
+    // SAFETY: `CryptUnprotectData` succeeded with non-null `out_blob.pbData` and `out_blob.cbData` bytes;
+    // copies plaintext into Vec and frees Windows-owned memory with `LocalFree`.
     let decrypted = unsafe {
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
         let vec = slice.to_vec();

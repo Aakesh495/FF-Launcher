@@ -72,6 +72,7 @@ export function ProfileSelector({
             <div className="flex w-full items-center justify-between">
               <div className="flex items-center gap-2">
                 <Icon
+                  aria-hidden="true"
                   className={`h-4 w-4 ${active ? "text-cyan-300" : "text-zinc-400"}`}
                 />
                 <span className="text-sm font-semibold text-zinc-100">

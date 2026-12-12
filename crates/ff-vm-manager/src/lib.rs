@@ -469,7 +469,10 @@ impl GfxstreamLaunchConfig {
         if self.width < 320 || self.height < 320 || self.dpi < 120 {
             return Err(AppError::validation("display resolution or DPI below minimum threshold"));
         }
-        if self.console_port < 5554 || self.console_port > 5584 || self.console_port % 2 != 0 {
+        if self.console_port < 5554
+            || self.console_port > 5584
+            || !self.console_port.is_multiple_of(2)
+        {
             return Err(AppError::validation("console_port must be an even port in 5554..=5584"));
         }
         if self.qmp_port == 0 {

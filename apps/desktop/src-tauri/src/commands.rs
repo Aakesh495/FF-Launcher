@@ -25,6 +25,14 @@ use crate::download_manager::{StoreInstallResult, StorePageResponseDto};
 use crate::runtime_controller::RuntimeSessionStatus;
 use crate::AppState;
 
+async fn run_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|err| AppError::runtime(format!("background operation aborted: {err}")))?
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhaseRoadmapItem {
@@ -147,23 +155,28 @@ pub fn set_android_fullscreen(
 }
 
 #[tauri::command]
-pub fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, AppError> {
-    if let Err(err) = state.runtime.stop() {
-        let _ = state.db.record_diagnostic_event(
+pub async fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverview, AppError> {
+    let runtime = state.runtime.clone();
+    let db = state.db.clone();
+    run_blocking(move || {
+        if let Err(err) = runtime.stop() {
+            let _ = db.record_diagnostic_event(
+                "runtime",
+                "error",
+                &format!("Failed stopping runtime cleanly: {err}"),
+                None,
+            );
+            return Err(err);
+        }
+        let _ = db.record_diagnostic_event(
             "runtime",
-            "error",
-            &format!("Failed stopping runtime cleanly: {err}"),
+            "info",
+            "Stopped WHPX runtime cleanly",
             None,
         );
-        return Err(err);
-    }
-    let _ = state.db.record_diagnostic_event(
-        "runtime",
-        "info",
-        "Stopped WHPX runtime cleanly",
-        None,
-    );
-    state.runtime.overview()
+        runtime.overview()
+    })
+    .await
 }
 
 #[tauri::command]
@@ -300,60 +313,67 @@ pub fn list_downloads(state: State<'_, AppState>) -> Result<Vec<DownloadRecord>,
 }
 
 #[tauri::command]
-pub fn install_downloaded_apk(
+pub async fn install_downloaded_apk(
     state: State<'_, AppState>,
     download_id: String,
     user_confirmed: bool,
 ) -> Result<StoreInstallResult, AppError> {
-    state
-        .store
-        .install_downloaded(&state.db, &state.runtime, &download_id, user_confirmed)
+    let store = state.store.clone();
+    let db = state.db.clone();
+    let runtime = state.runtime.clone();
+    run_blocking(move || store.install_downloaded(&db, &runtime, &download_id, user_confirmed))
+        .await
 }
 
 #[tauri::command]
-pub fn inspect_apk_file(
+pub async fn inspect_apk_file(
     state: State<'_, AppState>,
     apk_path: String,
 ) -> Result<ApkInspectionReport, AppError> {
-    let trimmed = apk_path.trim();
+    let trimmed = apk_path.trim().to_string();
     if trimmed.is_empty() {
         return Err(AppError::validation(
             "please provide a local .apk, .apks, or .xapk file path",
         ));
     }
-    if let Some(serial) = state.runtime.active_adb_serial() {
-        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
-            if matches!(adb.device_state().as_deref(), Ok("device")) {
-                let api = adb.api_level().unwrap_or(34);
-                let abis = adb
-                    .supported_abis()
-                    .unwrap_or_else(|_| vec!["x86_64".to_string()]);
-                let refs: Vec<&str> = abis.iter().map(String::as_str).collect();
-                return inspect_package_for_abilist(Path::new(trimmed), api, &refs);
+    let runtime = state.runtime.clone();
+    run_blocking(move || {
+        if let Some(serial) = runtime.active_adb_serial() {
+            if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+                if matches!(adb.device_state().as_deref(), Ok("device")) {
+                    let api = adb.api_level().unwrap_or(34);
+                    let abis = adb
+                        .supported_abis()
+                        .unwrap_or_else(|_| vec!["x86_64".to_string()]);
+                    let refs: Vec<&str> = abis.iter().map(String::as_str).collect();
+                    return inspect_package_for_abilist(Path::new(&trimmed), api, &refs);
+                }
             }
         }
-    }
-    inspect_package_for_abilist(Path::new(trimmed), 34, &["x86_64"])
+        inspect_package_for_abilist(Path::new(&trimmed), 34, &["x86_64"])
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn install_local_package(
+pub async fn install_local_package(
     state: State<'_, AppState>,
     package_path: String,
     user_confirmed: bool,
 ) -> Result<StoreInstallResult, AppError> {
-    let trimmed = package_path.trim();
+    let trimmed = package_path.trim().to_string();
     if trimmed.is_empty() {
         return Err(AppError::validation(
             "please provide a local .apk, .apks, or .xapk file path",
         ));
     }
-    state.store.install_local_bundle(
-        &state.db,
-        &state.runtime,
-        Path::new(trimmed),
-        user_confirmed,
-    )
+    let store = state.store.clone();
+    let db = state.db.clone();
+    let runtime = state.runtime.clone();
+    run_blocking(move || {
+        store.install_local_bundle(&db, &runtime, Path::new(&trimmed), user_confirmed)
+    })
+    .await
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -379,65 +399,74 @@ pub fn get_active_control_profile(
 }
 
 #[tauri::command]
-pub fn upsert_control_profile(
+pub async fn upsert_control_profile(
     state: State<'_, AppState>,
     input: UpsertControlProfileInput,
 ) -> Result<ControlProfileRecord, AppError> {
-    let saved = state.db.upsert_control_profile(&input)?;
-    if saved.is_active {
-        if let Some(serial) = state.runtime.active_adb_serial() {
-            if let Ok(adb) = AdbBridge::discover_serial(&serial) {
-                if matches!(adb.device_state().as_deref(), Ok("device")) {
-                    let _ = adb.apply_display_settings(
-                        saved.target_width,
-                        saved.target_height,
-                        saved.target_dpi,
-                        saved.target_fps,
-                    );
+    let db = state.db.clone();
+    let runtime = state.runtime.clone();
+    run_blocking(move || {
+        let saved = db.upsert_control_profile(&input)?;
+        if saved.is_active {
+            if let Some(serial) = runtime.active_adb_serial() {
+                if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+                    if matches!(adb.device_state().as_deref(), Ok("device")) {
+                        let _ = adb.apply_display_settings(
+                            saved.target_width,
+                            saved.target_height,
+                            saved.target_dpi,
+                            saved.target_fps,
+                        );
+                    }
                 }
             }
         }
-    }
-    let _ = state.db.record_diagnostic_event(
-        "controls",
-        "info",
-        &format!("Saved gaming control profile '{}'", saved.name),
-        None,
-    );
-    Ok(saved)
+        let _ = db.record_diagnostic_event(
+            "controls",
+            "info",
+            &format!("Saved gaming control profile '{}'", saved.name),
+            None,
+        );
+        Ok(saved)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn set_active_control_profile(
+pub async fn set_active_control_profile(
     app: AppHandle,
     state: State<'_, AppState>,
     profile_id: String,
 ) -> Result<ControlProfileRecord, AppError> {
-    let active = state.db.set_active_control_profile(&profile_id)?;
-    if let Some(serial) = state.runtime.active_adb_serial() {
-        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
-            if matches!(adb.device_state().as_deref(), Ok("device")) {
-                let _ = adb.apply_display_settings(
-                    active.target_width,
-                    active.target_height,
-                    active.target_dpi,
-                    active.target_fps,
-                );
+    let db = state.db.clone();
+    let runtime = state.runtime.clone();
+    let coordinator = state.coordinator.clone();
+    run_blocking(move || {
+        let active = db.set_active_control_profile(&profile_id)?;
+        if let Some(serial) = runtime.active_adb_serial() {
+            if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+                if matches!(adb.device_state().as_deref(), Ok("device")) {
+                    let _ = adb.apply_display_settings(
+                        active.target_width,
+                        active.target_height,
+                        active.target_dpi,
+                        active.target_fps,
+                    );
+                }
+            }
+            if runtime.has_display_window() {
+                let _ = coordinator.set_fullscreen(&app, &runtime, active.fullscreen_preferred);
             }
         }
-        if state.runtime.has_display_window() {
-            let _ = state
-                .coordinator
-                .set_fullscreen(&app, &state.runtime, active.fullscreen_preferred);
-        }
-    }
-    let _ = state.db.record_diagnostic_event(
-        "controls",
-        "info",
-        &format!("Activated gaming control profile '{}'", active.name),
-        None,
-    );
-    Ok(active)
+        let _ = db.record_diagnostic_event(
+            "controls",
+            "info",
+            &format!("Activated gaming control profile '{}'", active.name),
+            None,
+        );
+        Ok(active)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -456,7 +485,7 @@ pub fn delete_control_profile(
 }
 
 #[tauri::command]
-pub fn apply_runtime_display_settings(
+pub async fn apply_runtime_display_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     width: u32,
@@ -465,22 +494,25 @@ pub fn apply_runtime_display_settings(
     fps_cap: u16,
     fullscreen: Option<bool>,
 ) -> Result<RuntimeSessionStatus, AppError> {
-    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
-        AppError::runtime(
-            "Android runtime is not running; start the runtime first to apply live display settings",
-        )
-    })?;
-    let adb = AdbBridge::discover_serial(&serial)?;
-    adb.apply_display_settings(width, height, dpi, fps_cap)?;
+    let runtime = state.runtime.clone();
+    let coordinator = state.coordinator.clone();
+    run_blocking(move || {
+        let serial = runtime.active_adb_serial().ok_or_else(|| {
+            AppError::runtime(
+                "Android runtime is not running; start the runtime first to apply live display settings",
+            )
+        })?;
+        let adb = AdbBridge::discover_serial(&serial)?;
+        adb.apply_display_settings(width, height, dpi, fps_cap)?;
 
-    if let Some(fs) = fullscreen {
-        if state.runtime.has_display_window() {
-            return state
-                .coordinator
-                .set_fullscreen(&app, &state.runtime, fs);
+        if let Some(fs) = fullscreen {
+            if runtime.has_display_window() {
+                return coordinator.set_fullscreen(&app, &runtime, fs);
+            }
         }
-    }
-    Ok(state.coordinator.snapshot(&state.runtime))
+        Ok(coordinator.snapshot(&runtime))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -633,160 +665,179 @@ pub struct GameLaunchResult {
 }
 
 #[tauri::command]
-pub fn sync_and_list_my_games(state: State<'_, AppState>) -> Result<MyGamesSnapshot, AppError> {
-    let hints = state.store.store_library_hints();
-    let mut running_pids = std::collections::HashMap::new();
-    let mut runtime_running = false;
+pub async fn sync_and_list_my_games(state: State<'_, AppState>) -> Result<MyGamesSnapshot, AppError> {
+    let store = state.store.clone();
+    let runtime = state.runtime.clone();
+    let db = state.db.clone();
+    run_blocking(move || {
+        let hints = store.store_library_hints();
+        let mut running_pids = std::collections::HashMap::new();
+        let mut runtime_running = false;
 
-    if let Some(serial) = state.runtime.active_adb_serial() {
-        if let Ok(adb) = AdbBridge::discover_serial(&serial) {
-            if matches!(adb.device_state().as_deref(), Ok("device")) {
-                runtime_running = true;
-                if let Ok(guest_pkgs) = adb.list_third_party_packages_detailed() {
-                    let sync_inputs: Vec<GuestPackageSyncInput> = guest_pkgs
-                        .iter()
-                        .map(|p| GuestPackageSyncInput {
-                            package_name: p.package_name.clone(),
-                            version_name: p.version_name.clone(),
-                            primary_cpu_abi: p.primary_cpu_abi.clone(),
-                            first_install_time: p.first_install_time.clone(),
-                        })
-                        .collect();
-                    for gp in &guest_pkgs {
-                        if let Some(pid) = gp.running_pid {
-                            running_pids.insert(gp.package_name.clone(), pid);
+        if let Some(serial) = runtime.active_adb_serial() {
+            if let Ok(adb) = AdbBridge::discover_serial(&serial) {
+                if matches!(adb.device_state().as_deref(), Ok("device")) {
+                    runtime_running = true;
+                    if let Ok(guest_pkgs) = adb.list_third_party_packages_detailed() {
+                        let sync_inputs: Vec<GuestPackageSyncInput> = guest_pkgs
+                            .iter()
+                            .map(|p| GuestPackageSyncInput {
+                                package_name: p.package_name.clone(),
+                                version_name: p.version_name.clone(),
+                                primary_cpu_abi: p.primary_cpu_abi.clone(),
+                                first_install_time: p.first_install_time.clone(),
+                            })
+                            .collect();
+                        for gp in &guest_pkgs {
+                            if let Some(pid) = gp.running_pid {
+                                running_pids.insert(gp.package_name.clone(), pid);
+                            }
                         }
+                        db.sync_guest_installed_packages(&sync_inputs, &hints)?;
                     }
-                    state.db.sync_guest_installed_packages(&sync_inputs, &hints)?;
                 }
             }
         }
-    }
 
-    let games = state.db.list_library_games(&hints, &running_pids)?;
-    let launch_history = state.db.list_launch_history(15)?;
-    Ok(MyGamesSnapshot {
-        runtime_running,
-        games,
-        launch_history,
+        let games = db.list_library_games(&hints, &running_pids)?;
+        let launch_history = db.list_launch_history(15)?;
+        Ok(MyGamesSnapshot {
+            runtime_running,
+            games,
+            launch_history,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn launch_installed_game(
+pub async fn launch_installed_game(
     app: AppHandle,
     state: State<'_, AppState>,
     package_name: String,
 ) -> Result<GameLaunchResult, AppError> {
     let pkg = validate_package_name(&package_name)?.to_string();
-    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
-        AppError::runtime(
-            "Android runtime is not running; start the runtime from Dashboard before playing",
-        )
-    })?;
-    let adb = AdbBridge::discover_serial(&serial)?;
-    if adb.device_state()? != "device" {
-        return Err(AppError::runtime(
-            "Android runtime ADB is not ready yet; wait for boot completion",
-        ));
-    }
-    if !adb.has_package(&pkg)? {
-        return Err(AppError::validation(format!(
-            "Package '{pkg}' is not currently installed on the Android runtime; sync library to refresh"
-        )));
-    }
+    let runtime = state.runtime.clone();
+    let db = state.db.clone();
+    let coordinator = state.coordinator.clone();
+    run_blocking(move || {
+        let serial = runtime.active_adb_serial().ok_or_else(|| {
+            AppError::runtime(
+                "Android runtime is not running; start the runtime from Dashboard before playing",
+            )
+        })?;
+        let adb = AdbBridge::discover_serial(&serial)?;
+        if adb.device_state()? != "device" {
+            return Err(AppError::runtime(
+                "Android runtime ADB is not ready yet; wait for boot completion",
+            ));
+        }
+        if !adb.has_package(&pkg)? {
+            return Err(AppError::validation(format!(
+                "Package '{pkg}' is not currently installed on the Android runtime; sync library to refresh"
+            )));
+        }
 
-    let ctrl_profile = state.db.get_control_profile_for_package(&pkg).ok();
-    let ctrl_name = ctrl_profile.as_ref().map(|p| p.name.clone());
-    if let Some(ref ctrl) = ctrl_profile {
-        let _ = state.db.set_active_control_profile(&ctrl.id);
-        let _ = adb.apply_display_settings(
-            ctrl.target_width,
-            ctrl.target_height,
-            ctrl.target_dpi,
-            ctrl.target_fps,
+        let ctrl_profile = db.get_control_profile_for_package(&pkg).ok();
+        let ctrl_name = ctrl_profile.as_ref().map(|p| p.name.clone());
+        if let Some(ref ctrl) = ctrl_profile {
+            let _ = db.set_active_control_profile(&ctrl.id);
+            let _ = adb.apply_display_settings(
+                ctrl.target_width,
+                ctrl.target_height,
+                ctrl.target_dpi,
+                ctrl.target_fps,
+            );
+            if runtime.has_display_window() && ctrl.fullscreen_preferred {
+                let _ = coordinator.set_fullscreen(&app, &runtime, true);
+            }
+        }
+        if runtime.has_display_window() {
+            let _ = runtime.focus_display_window();
+        }
+
+        adb.launch_package(&pkg)?;
+        let mut pid = None;
+        for _ in 0..4 {
+            pid = adb.package_pid(&pkg).unwrap_or(None);
+            if pid.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+
+        let _ = db.record_game_launch(&pkg, "launched", Some(&format!("pid={:?}", pid)));
+        let _ = db.record_diagnostic_event(
+            "library",
+            "info",
+            &format!("Launched {pkg} on {serial} (pid={:?})", pid),
+            None,
         );
-        if state.runtime.has_display_window() && ctrl.fullscreen_preferred {
-            let _ = state.coordinator.set_fullscreen(&app, &state.runtime, true);
-        }
-    }
-    if state.runtime.has_display_window() {
-        let _ = state.runtime.focus_display_window();
-    }
 
-    adb.launch_package(&pkg)?;
-    let mut pid = None;
-    for _ in 0..4 {
-        pid = adb.package_pid(&pkg).unwrap_or(None);
-        if pid.is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(300));
-    }
-
-    let _ = state.db.record_game_launch(
-        &pkg,
-        "launched",
-        Some(&format!("pid={:?}", pid)),
-    );
-    let _ = state.db.record_diagnostic_event(
-        "library",
-        "info",
-        &format!("Launched {pkg} on {serial} (pid={:?})", pid),
-        None,
-    );
-
-    Ok(GameLaunchResult {
-        package_name: pkg,
-        pid,
-        control_profile_name: ctrl_name,
+        Ok(GameLaunchResult {
+            package_name: pkg,
+            pid,
+            control_profile_name: ctrl_name,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn stop_running_game(
+pub async fn stop_running_game(
     state: State<'_, AppState>,
     package_name: String,
 ) -> Result<(), AppError> {
     let pkg = validate_package_name(&package_name)?.to_string();
-    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
-        AppError::runtime("Android runtime is not running")
-    })?;
-    let adb = AdbBridge::discover_serial(&serial)?;
-    adb.force_stop_package(&pkg)?;
-    let _ = state
-        .db
-        .record_diagnostic_event("library", "info", &format!("Stopped running game {pkg}"), None);
-    Ok(())
+    let runtime = state.runtime.clone();
+    let db = state.db.clone();
+    run_blocking(move || {
+        let serial = runtime
+            .active_adb_serial()
+            .ok_or_else(|| AppError::runtime("Android runtime is not running"))?;
+        let adb = AdbBridge::discover_serial(&serial)?;
+        adb.force_stop_package(&pkg)?;
+        let _ = db.record_diagnostic_event(
+            "library",
+            "info",
+            &format!("Stopped running game {pkg}"),
+            None,
+        );
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn uninstall_installed_game(
+pub async fn uninstall_installed_game(
     state: State<'_, AppState>,
     package_name: String,
 ) -> Result<(), AppError> {
     let pkg = validate_package_name(&package_name)?.to_string();
-    let serial = state.runtime.active_adb_serial().ok_or_else(|| {
-        AppError::runtime("Android runtime must be running to uninstall guest packages")
-    })?;
-    let adb = AdbBridge::discover_serial(&serial)?;
-    adb.uninstall_package(&pkg)?;
-    if adb.has_package(&pkg)? {
-        return Err(AppError::runtime(format!(
-            "Android PackageManager still reports '{pkg}' after uninstall"
-        )));
-    }
+    let runtime = state.runtime.clone();
+    let db = state.db.clone();
+    run_blocking(move || {
+        let serial = runtime.active_adb_serial().ok_or_else(|| {
+            AppError::runtime("Android runtime must be running to uninstall guest packages")
+        })?;
+        let adb = AdbBridge::discover_serial(&serial)?;
+        adb.uninstall_package(&pkg)?;
+        if adb.has_package(&pkg)? {
+            return Err(AppError::runtime(format!(
+                "Android PackageManager still reports '{pkg}' after uninstall"
+            )));
+        }
 
-    let _ = state
-        .db
-        .ensure_game_record_for_package(&pkg, None, None, &[], None, None, "uninstalled");
-    let _ = state.db.record_diagnostic_event(
-        "library",
-        "info",
-        &format!("Uninstalled {pkg} from Android runtime {serial}"),
-        None,
-    );
-    Ok(())
+        let _ = db.ensure_game_record_for_package(&pkg, None, None, &[], None, None, "uninstalled");
+        let _ = db.record_diagnostic_event(
+            "library",
+            "info",
+            &format!("Uninstalled {pkg} from Android runtime {serial}"),
+            None,
+        );
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -813,31 +864,43 @@ pub fn update_installed_game(
 }
 
 #[tauri::command]
-pub fn get_hardware_assessment(state: State<'_, AppState>) -> Result<HardwareAssessment, AppError> {
-    let settings = state.db.get_app_settings()?;
-    assess_hardware_with_override(
-        &state.paths.data_dir,
-        settings.active_performance_profile,
-        Some(settings.custom_vcpu_count),
-        Some(settings.custom_memory_mb),
-        Some(settings.custom_fps_cap),
-    )
+pub async fn get_hardware_assessment(
+    state: State<'_, AppState>,
+) -> Result<HardwareAssessment, AppError> {
+    let db = state.db.clone();
+    let data_dir = state.paths.data_dir.clone();
+    run_blocking(move || {
+        let settings = db.get_app_settings()?;
+        assess_hardware_with_override(
+            &data_dir,
+            settings.active_performance_profile,
+            Some(settings.custom_vcpu_count),
+            Some(settings.custom_memory_mb),
+            Some(settings.custom_fps_cap),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn get_live_telemetry(
+pub async fn get_live_telemetry(
     state: State<'_, AppState>,
     mode: Option<MonitoringMode>,
 ) -> Result<LiveTelemetrySnapshot, AppError> {
-    let runtime_pid = state.runtime.active_pid();
-    let effective_mode = mode.unwrap_or_else(|| {
-        if runtime_pid.is_some() {
-            MonitoringMode::Active
-        } else {
-            MonitoringMode::Idle
-        }
-    });
-    collect_live_telemetry(&state.paths.data_dir, runtime_pid, effective_mode)
+    let runtime = state.runtime.clone();
+    let data_dir = state.paths.data_dir.clone();
+    run_blocking(move || {
+        let runtime_pid = runtime.active_pid();
+        let effective_mode = mode.unwrap_or_else(|| {
+            if runtime_pid.is_some() {
+                MonitoringMode::Active
+            } else {
+                MonitoringMode::Idle
+            }
+        });
+        collect_live_telemetry(&data_dir, runtime_pid, effective_mode)
+    })
+    .await
 }
 
 #[tauri::command]

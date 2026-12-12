@@ -285,9 +285,10 @@ mod win32 {
                 }
                 return Ok(false);
             };
-            // SAFETY: Restores original non-fullscreen style and coordinates when HWND exists.
+            // SAFETY: Verifies saved HWND is still a live OS window before restoring non-fullscreen style.
             if unsafe { IsWindow(prev.hwnd) } != 0 {
                 let [l, t, r, b] = prev.prev_rect;
+                // SAFETY: `prev.hwnd` passed `IsWindow` immediately above; dimensions are clamped above 320x240.
                 unsafe {
                     SetWindowLongW(prev.hwnd, GWL_STYLE, prev.prev_style);
                     SetWindowPos(

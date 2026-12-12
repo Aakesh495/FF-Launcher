@@ -290,6 +290,7 @@ impl Database {
         Ok(events)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn upsert_store_game(
         &self,
         id: &str,
@@ -866,6 +867,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn ensure_game_record_for_package(
         &self,
         package_name: &str,
