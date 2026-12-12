@@ -291,7 +291,7 @@ export function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800/80 bg-[#0b0d14]/90 px-4 sm:px-6">
+        <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#0b0d14]/90 px-4 py-2 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               ref={openDrawerBtnRef}
