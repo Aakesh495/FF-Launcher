@@ -157,7 +157,10 @@ mod tests {
     fn foundation_stub_reports_uninitialized_state() {
         let stub = FoundationRuntimeStub;
         let overview = stub.overview().expect("overview should succeed");
-        assert_eq!(overview.lifecycle_state, RuntimeLifecycleState::Uninitialized);
+        assert_eq!(
+            overview.lifecycle_state,
+            RuntimeLifecycleState::Uninitialized
+        );
         assert!(!overview.image_installed);
     }
 }

@@ -247,7 +247,8 @@ impl RuntimeCoordinator {
         let stopping = self.update_and_emit(Some(&app), |s| {
             s.lifecycle_state = RuntimeLifecycleState::Stopping;
             s.boot_stage = RuntimeBootStage::Stopping;
-            s.status_message = "Flushing Android /data storage and stopping WHPX runtime...".to_string();
+            s.status_message =
+                "Flushing Android /data storage and stopping WHPX runtime...".to_string();
         });
 
         let coordinator = Arc::clone(self);
@@ -367,7 +368,8 @@ impl RuntimeCoordinator {
         let snap = self.update_and_emit(Some(&app), |s| {
             s.lifecycle_state = RuntimeLifecycleState::Stopping;
             s.boot_stage = RuntimeBootStage::Recovering;
-            s.status_message = "Terminating stale VM processes and recovering runtime state...".to_string();
+            s.status_message =
+                "Terminating stale VM processes and recovering runtime state...".to_string();
         });
 
         let coordinator = Arc::clone(self);
@@ -483,7 +485,9 @@ impl RuntimeCoordinator {
         let adb_serial = cfg.adb_serial();
 
         if self.stop_requested.load(Ordering::Relaxed) {
-            return Err(AppError::runtime("Runtime startup cancelled by stop request"));
+            return Err(AppError::runtime(
+                "Runtime startup cancelled by stop request",
+            ));
         }
 
         // Step 2: Start QEMU + WHPX + gfxstream
@@ -575,13 +579,16 @@ impl RuntimeCoordinator {
             s.boot_stage = RuntimeBootStage::VerifyingDeviceState;
             s.boot_progress = 90;
             s.adb_state = "device".to_string();
-            s.status_message = "Verifying ABI, zygote64, and active graphics renderer...".to_string();
+            s.status_message =
+                "Verifying ABI, zygote64, and active graphics renderer...".to_string();
         });
 
         let abi = adb.getprop("ro.product.cpu.abi")?;
         let zygote = adb.getprop("ro.zygote")?;
         let android_release = adb.getprop("ro.build.version.release").ok();
-        let gles = adb.surface_flinger_gles()?.unwrap_or_else(|| "Unknown GLES".to_string());
+        let gles = adb
+            .surface_flinger_gles()?
+            .unwrap_or_else(|| "Unknown GLES".to_string());
         if settings.preferred_graphics_backend
             != ff_runtime_api::GraphicsBackend::SwiftShaderFallback
             && gles.contains("SwiftShader")
@@ -604,7 +611,8 @@ impl RuntimeCoordinator {
             self.update_and_emit(Some(app), |s| {
                 s.boot_stage = RuntimeBootStage::OpeningDisplay;
                 s.boot_progress = 96;
-                s.status_message = "Opening hardware-accelerated Android display window...".to_string();
+                s.status_message =
+                    "Opening hardware-accelerated Android display window...".to_string();
             });
             for _ in 0..10 {
                 if runtime.focus_display_window().is_ok() {
@@ -643,7 +651,10 @@ impl RuntimeCoordinator {
             s.lifecycle_state = RuntimeLifecycleState::Running;
             s.boot_stage = RuntimeBootStage::Ready;
             s.boot_progress = 100;
-            s.status_message = format!("Android 14 running ({abi} / WHPX) in {:.1} s.", elapsed_ms as f64 / 1000.0);
+            s.status_message = format!(
+                "Android 14 running ({abi} / WHPX) in {:.1} s.",
+                elapsed_ms as f64 / 1000.0
+            );
             s.qmp_status = Some(qmp_status);
             s.adb_serial = Some(adb_serial);
             s.adb_state = "device".to_string();

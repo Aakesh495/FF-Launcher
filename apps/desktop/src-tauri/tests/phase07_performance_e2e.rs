@@ -3,9 +3,7 @@ use std::time::{Duration, Instant};
 use ff_android_manager::AdbBridge;
 use ff_core::{AppPaths, PerformanceProfile};
 use ff_database::{Database, UpdateAppSettingsInput};
-use ff_performance::{
-    assess_hardware_with_override, collect_live_telemetry, MonitoringMode,
-};
+use ff_performance::{assess_hardware_with_override, collect_live_telemetry, MonitoringMode};
 use ff_runtime_api::{GraphicsBackend, RuntimeLifecycleState};
 use ff_vm_manager::{
     allocate_ephemeral_port, has_provisioned_x86_64_runtime, GfxstreamLaunchConfig,
@@ -20,16 +18,37 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
 
     // 1. Verify adaptive cadence specifications.
     assert_eq!(MonitoringMode::Active.sampling_interval_ms(), Some(1500));
-    assert_eq!(MonitoringMode::Background.sampling_interval_ms(), Some(7000));
+    assert_eq!(
+        MonitoringMode::Background.sampling_interval_ms(),
+        Some(7000)
+    );
     assert_eq!(MonitoringMode::Idle.sampling_interval_ms(), None);
 
     // 2. Verify all four profiles + host-protected Custom clamping on actual developer hardware.
-    let potato = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Potato, None, None, None)
-        .expect("assess potato hardware");
-    let balanced = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Balanced, None, None, None)
-        .expect("assess balanced hardware");
-    let perf = assess_hardware_with_override(&paths.data_dir, PerformanceProfile::Performance, None, None, None)
-        .expect("assess performance hardware");
+    let potato = assess_hardware_with_override(
+        &paths.data_dir,
+        PerformanceProfile::Potato,
+        None,
+        None,
+        None,
+    )
+    .expect("assess potato hardware");
+    let balanced = assess_hardware_with_override(
+        &paths.data_dir,
+        PerformanceProfile::Balanced,
+        None,
+        None,
+        None,
+    )
+    .expect("assess balanced hardware");
+    let perf = assess_hardware_with_override(
+        &paths.data_dir,
+        PerformanceProfile::Performance,
+        None,
+        None,
+        None,
+    )
+    .expect("assess performance hardware");
     assert!(potato.clamped_vm_spec.memory_mb <= balanced.clamped_vm_spec.memory_mb);
     assert!(balanced.clamped_vm_spec.memory_mb <= perf.clamped_vm_spec.memory_mb);
     assert!(potato.clamped_vm_spec.fps_cap < balanced.clamped_vm_spec.fps_cap);
@@ -53,10 +72,8 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
     assert_eq!(clamped_custom.clamped_vm_spec.fps_cap, 90);
 
     // 3. Verify SQLite persistence of all 4 profile modes + Custom numeric fields across reopen.
-    let temp_db = std::env::temp_dir().join(format!(
-        "ff_phase07_perf_{}.sqlite",
-        std::process::id()
-    ));
+    let temp_db =
+        std::env::temp_dir().join(format!("ff_phase07_perf_{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&temp_db);
     {
         let db = Database::open(&temp_db).expect("open temp db");
@@ -79,7 +96,10 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
     {
         let db_reopened = Database::open(&temp_db).expect("reopen temp db");
         let loaded = db_reopened.get_app_settings().expect("load persisted");
-        assert_eq!(loaded.active_performance_profile, PerformanceProfile::Custom);
+        assert_eq!(
+            loaded.active_performance_profile,
+            PerformanceProfile::Custom
+        );
         assert_eq!(loaded.custom_vcpu_count, 6);
         assert_eq!(loaded.custom_memory_mb, 4096);
         assert_eq!(loaded.custom_fps_cap, 75);
@@ -104,7 +124,9 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
     let serial = cfg.adb_serial();
 
     let supervisor = QemuWhpxSupervisor::new(true);
-    supervisor.start_gfxstream(cfg).expect("WHPX start_gfxstream");
+    supervisor
+        .start_gfxstream(cfg)
+        .expect("WHPX start_gfxstream");
 
     let adb = AdbBridge::discover_serial(&serial).expect("ADB serial");
     adb.wait_for_boot_completed(Duration::from_secs(90))
@@ -130,7 +152,10 @@ fn phase07_performance_center_telemetry_and_clamping_e2e() {
     assert!(s2.host_memory_total_mb.is_some());
     assert!(s2.launcher_memory_mb.is_some());
     assert_eq!(s2.runtime_pid, root_pid);
-    assert!(s2.runtime_cpu_percent.is_some(), "VM tree CPU % delta must compute");
+    assert!(
+        s2.runtime_cpu_percent.is_some(),
+        "VM tree CPU % delta must compute"
+    );
     assert!(
         s2.runtime_working_set_mb.unwrap_or(0.0) > 50.0,
         "VM tree working set must reflect live guest memory"

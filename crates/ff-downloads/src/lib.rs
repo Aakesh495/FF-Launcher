@@ -77,7 +77,11 @@ pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> CoreResult<bool> {
         }
         hasher.update(&buf[..n]);
     }
-    let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let actual: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     Ok(actual.eq_ignore_ascii_case(expected_hex.trim()))
 }
 
@@ -115,18 +119,21 @@ where
     if status.as_u16() == 416 && existing_len > 0 {
         // Handle partial mismatch cleanly by resetting corrupt `.part` and restarting once.
         let _ = std::fs::remove_file(&part_path);
-        response = client
-            .get(&request.url)
-            .send()
-            .await
-            .map_err(|err| AppError::runtime(format!("retry download request failed: {err}")))?;
+        response =
+            client.get(&request.url).send().await.map_err(|err| {
+                AppError::runtime(format!("retry download request failed: {err}"))
+            })?;
     } else if !status.is_success() {
-        return Err(AppError::runtime(format!("download returned HTTP {status}")));
+        return Err(AppError::runtime(format!(
+            "download returned HTTP {status}"
+        )));
     }
 
     let final_status = response.status();
     if !final_status.is_success() {
-        return Err(AppError::runtime(format!("download returned HTTP {final_status}")));
+        return Err(AppError::runtime(format!(
+            "download returned HTTP {final_status}"
+        )));
     }
 
     let resume_accepted = final_status.as_u16() == 206 && existing_len > 0;

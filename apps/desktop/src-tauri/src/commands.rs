@@ -168,12 +168,7 @@ pub async fn shutdown_runtime(state: State<'_, AppState>) -> Result<RuntimeOverv
             );
             return Err(err);
         }
-        let _ = db.record_diagnostic_event(
-            "runtime",
-            "info",
-            "Stopped WHPX runtime cleanly",
-            None,
-        );
+        let _ = db.record_diagnostic_event("runtime", "info", "Stopped WHPX runtime cleanly", None);
         runtime.overview()
     })
     .await
@@ -193,7 +188,10 @@ pub fn update_guest_display_name(
     let _ = state.db.record_diagnostic_event(
         "profile",
         "info",
-        &format!("Updated local guest display name to '{}'", updated.display_name),
+        &format!(
+            "Updated local guest display name to '{}'",
+            updated.display_name
+        ),
         None,
     );
     Ok(updated)
@@ -254,14 +252,9 @@ pub fn get_store_page(
     page: Option<usize>,
     page_size: Option<usize>,
 ) -> Result<StorePageResponseDto, AppError> {
-    state.store.query_page(
-        &state.db,
-        query,
-        category,
-        featured_only,
-        page,
-        page_size,
-    )
+    state
+        .store
+        .query_page(&state.db, query, category, featured_only, page, page_size)
 }
 
 #[tauri::command]
@@ -290,12 +283,9 @@ pub fn resume_download(
     state: State<'_, AppState>,
     download_id: String,
 ) -> Result<DownloadRecord, AppError> {
-    state.store.resume_or_retry_download(
-        app,
-        state.paths.clone(),
-        state.db.clone(),
-        &download_id,
-    )
+    state
+        .store
+        .resume_or_retry_download(app, state.paths.clone(), state.db.clone(), &download_id)
 }
 
 #[tauri::command]
@@ -606,12 +596,14 @@ fn resolve_binding_qmp_events(
         return Ok(out);
     }
     if target.starts_with("tap:") || binding.input_kind == "tap_zone" {
-        let (nx, ny) = if let (Some(x), Some(y)) = (override_x.or(binding.norm_x), override_y.or(binding.norm_y)) {
+        let (nx, ny) = if let (Some(x), Some(y)) =
+            (override_x.or(binding.norm_x), override_y.or(binding.norm_y))
+        {
             (x, y)
         } else if let Some(rest) = target.strip_prefix("tap:") {
-            let (xs, ys) = rest.split_once(',').ok_or_else(|| {
-                AppError::validation("tap target must look like tap:0.50,0.50")
-            })?;
+            let (xs, ys) = rest
+                .split_once(',')
+                .ok_or_else(|| AppError::validation("tap target must look like tap:0.50,0.50"))?;
             let px = xs
                 .trim()
                 .parse::<f64>()
@@ -665,7 +657,9 @@ pub struct GameLaunchResult {
 }
 
 #[tauri::command]
-pub async fn sync_and_list_my_games(state: State<'_, AppState>) -> Result<MyGamesSnapshot, AppError> {
+pub async fn sync_and_list_my_games(
+    state: State<'_, AppState>,
+) -> Result<MyGamesSnapshot, AppError> {
     let store = state.store.clone();
     let runtime = state.runtime.clone();
     let db = state.db.clone();
@@ -849,9 +843,7 @@ pub fn update_installed_game(
     let pkg = validate_package_name(&package_name)?.to_string();
     let hints = state.store.store_library_hints();
     let hint = hints.get(&pkg).ok_or_else(|| {
-        AppError::validation(format!(
-            "No FF Store update metadata found for '{pkg}'"
-        ))
+        AppError::validation(format!("No FF Store update metadata found for '{pkg}'"))
     })?;
     if !hint.has_authorized_download {
         return Err(AppError::validation(format!(
@@ -1009,7 +1001,9 @@ mod tests {
         let items = get_roadmap_status();
         assert_eq!(items[0].phase, 0);
         assert_eq!(items[0].status, "completed");
-        assert!(items.iter().any(|p| p.phase == 7 && p.status == "completed"));
+        assert!(items
+            .iter()
+            .any(|p| p.phase == 7 && p.status == "completed"));
     }
 
     #[test]

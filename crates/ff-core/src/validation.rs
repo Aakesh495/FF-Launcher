@@ -5,11 +5,15 @@ use crate::error::{AppError, CoreResult};
 /// Validates a relative identifier or filename so it cannot escape a base directory.
 pub fn validate_safe_segment(segment: &str) -> CoreResult<&str> {
     if segment.is_empty() || segment.len() > 128 {
-        return Err(AppError::validation("identifier must be between 1 and 128 characters"));
+        return Err(AppError::validation(
+            "identifier must be between 1 and 128 characters",
+        ));
     }
 
     if segment == "." || segment == ".." || segment.contains(['/', '\\', '\0', ':']) {
-        return Err(AppError::validation("identifier contains disallowed path characters"));
+        return Err(AppError::validation(
+            "identifier contains disallowed path characters",
+        ));
     }
 
     Ok(segment)
@@ -23,7 +27,9 @@ pub fn safe_join(base_dir: &Path, relative: &Path) -> CoreResult<PathBuf> {
             Component::Normal(part) => joined.push(part),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(AppError::validation("relative path escapes target base directory"));
+                return Err(AppError::validation(
+                    "relative path escapes target base directory",
+                ));
             }
         }
     }

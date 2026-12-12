@@ -18,7 +18,9 @@ impl AppPaths {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-            .ok_or_else(|| AppError::filesystem("unable to resolve local application data directory"))?;
+            .ok_or_else(|| {
+                AppError::filesystem("unable to resolve local application data directory")
+            })?;
 
         let root = base.join("FFLauncher");
         let paths = Self {
@@ -28,9 +30,17 @@ impl AppPaths {
             downloads_dir: root.join("downloads"),
         };
 
-        for dir in [&paths.data_dir, &paths.logs_dir, &paths.runtimes_dir, &paths.downloads_dir] {
+        for dir in [
+            &paths.data_dir,
+            &paths.logs_dir,
+            &paths.runtimes_dir,
+            &paths.downloads_dir,
+        ] {
             fs::create_dir_all(dir).map_err(|err| {
-                AppError::filesystem(format!("failed to create directory {}: {err}", dir.display()))
+                AppError::filesystem(format!(
+                    "failed to create directory {}: {err}",
+                    dir.display()
+                ))
             })?;
         }
 

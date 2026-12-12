@@ -23,8 +23,13 @@ fn phase02_windowed_display_and_fullscreen_toggle() {
 
     let supervisor = QemuWhpxSupervisor::new(true);
     let t0 = Instant::now();
-    supervisor.start_gfxstream(cfg).expect("windowed start_gfxstream");
-    assert_eq!(supervisor.query_qmp_status().expect("QMP running"), "running");
+    supervisor
+        .start_gfxstream(cfg)
+        .expect("windowed start_gfxstream");
+    assert_eq!(
+        supervisor.query_qmp_status().expect("QMP running"),
+        "running"
+    );
 
     let adb = AdbBridge::discover_serial(&serial).expect("ADB serial");
     adb.wait_for_boot_completed(Duration::from_secs(90))

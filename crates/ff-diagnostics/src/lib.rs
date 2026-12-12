@@ -52,12 +52,18 @@ pub fn collect_host_diagnostics() -> CoreResult<HostDiagnostics> {
 
     let qemu_system = probe_tool(
         "qemu-system-x86_64.exe",
-        &[r"D:\Aakesh\Tools\qemu\qemu-system-x86_64.exe", r"C:\Program Files\qemu\qemu-system-x86_64.exe"],
+        &[
+            r"D:\Aakesh\Tools\qemu\qemu-system-x86_64.exe",
+            r"C:\Program Files\qemu\qemu-system-x86_64.exe",
+        ],
         "--version",
     );
     let qemu_img = probe_tool(
         "qemu-img.exe",
-        &[r"D:\Aakesh\Tools\qemu\qemu-img.exe", r"C:\Program Files\qemu\qemu-img.exe"],
+        &[
+            r"D:\Aakesh\Tools\qemu\qemu-img.exe",
+            r"C:\Program Files\qemu\qemu-img.exe",
+        ],
         "--version",
     );
     let adb = probe_tool(
@@ -159,8 +165,7 @@ fn probe_whpx_capability() -> (VirtualizationSupport, String) {
         fn FreeLibrary(hLibModule: *mut c_void) -> i32;
     }
 
-    type WhvGetCapabilityFn =
-        unsafe extern "system" fn(u32, *mut u32, u32, *mut u32) -> i32;
+    type WhvGetCapabilityFn = unsafe extern "system" fn(u32, *mut u32, u32, *mut u32) -> i32;
 
     // SAFETY: Loading WinHvPlatform.dll dynamically with static nul-terminated C strings avoids
     // hard load-time failure on Windows builds lacking the WHPX feature DLL.
@@ -178,7 +183,8 @@ fn probe_whpx_capability() -> (VirtualizationSupport, String) {
             FreeLibrary(module);
             return (
                 VirtualizationSupport::UnknownRequiresProbe,
-                "WinHvPlatform.dll loaded, but WHvGetCapability symbol was not exported.".to_string(),
+                "WinHvPlatform.dll loaded, but WHvGetCapability symbol was not exported."
+                    .to_string(),
             );
         }
 

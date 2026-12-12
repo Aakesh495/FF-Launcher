@@ -65,10 +65,7 @@ mod win32 {
 
     #[link(name = "user32")]
     extern "system" {
-        fn EnumWindows(
-            lpEnumFunc: extern "system" fn(isize, isize) -> i32,
-            lParam: isize,
-        ) -> i32;
+        fn EnumWindows(lpEnumFunc: extern "system" fn(isize, isize) -> i32, lParam: isize) -> i32;
         fn GetWindowThreadProcessId(hWnd: isize, lpdwProcessId: *mut u32) -> u32;
         fn GetWindow(hWnd: isize, uCmd: u32) -> isize;
         fn IsWindowVisible(hWnd: isize) -> i32;
@@ -170,7 +167,8 @@ mod win32 {
             bottom: 0,
         };
         let has_rect = unsafe { GetWindowRect(hwnd, &mut rect) } != 0;
-        let area_ok = has_rect && (rect.right - rect.left) >= 120 && (rect.bottom - rect.top) >= 120;
+        let area_ok =
+            has_rect && (rect.right - rect.left) >= 120 && (rect.bottom - rect.top) >= 120;
         if visible && area_ok {
             search.found = Some(hwnd);
             return 0;
@@ -229,7 +227,9 @@ mod win32 {
             let prev_style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) };
             let got_rect = unsafe { GetWindowRect(hwnd, &mut rect) } != 0;
             if !got_rect {
-                return Err(AppError::runtime("failed reading Android display window bounds"));
+                return Err(AppError::runtime(
+                    "failed reading Android display window bounds",
+                ));
             }
             let hmon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
             let mut mi = MonitorInfo {
@@ -327,5 +327,7 @@ pub fn set_fullscreen(
     _root_pid: u32,
     _enable: bool,
 ) -> CoreResult<bool> {
-    Err(AppError::runtime("display fullscreen toggle requires Windows"))
+    Err(AppError::runtime(
+        "display fullscreen toggle requires Windows",
+    ))
 }

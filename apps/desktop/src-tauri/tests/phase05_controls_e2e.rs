@@ -56,7 +56,10 @@ fn phase05_live_qmp_input_display_and_fullscreen_e2e() {
     supervisor
         .start_gfxstream(cfg)
         .expect("windowed start_gfxstream");
-    assert_eq!(supervisor.query_qmp_status().expect("QMP running"), "running");
+    assert_eq!(
+        supervisor.query_qmp_status().expect("QMP running"),
+        "running"
+    );
 
     let adb = AdbBridge::discover_serial(&serial).expect("ADB serial");
     adb.wait_for_boot_completed(Duration::from_secs(90))
@@ -94,7 +97,9 @@ fn phase05_live_qmp_input_display_and_fullscreen_e2e() {
         custom.target_fps,
     )
     .expect("apply live display settings");
-    let (size_str, dpi_str) = adb.query_display_settings().expect("query display settings");
+    let (size_str, dpi_str) = adb
+        .query_display_settings()
+        .expect("query display settings");
     assert!(
         size_str.as_deref().unwrap_or("").contains("1600x900"),
         "expected Override size 1600x900, got {:?}",
@@ -113,9 +118,13 @@ fn phase05_live_qmp_input_display_and_fullscreen_e2e() {
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    assert!(supervisor.set_display_fullscreen(true).expect("fullscreen on"));
+    assert!(supervisor
+        .set_display_fullscreen(true)
+        .expect("fullscreen on"));
     std::thread::sleep(Duration::from_millis(250));
-    assert!(!supervisor.set_display_fullscreen(false).expect("fullscreen off"));
+    assert!(!supervisor
+        .set_display_fullscreen(false)
+        .expect("fullscreen off"));
 
     let _ = adb.reset_display_settings();
     supervisor.stop().expect("clean shutdown");

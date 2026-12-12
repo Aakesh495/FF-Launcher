@@ -563,10 +563,7 @@ fn inspect_or_stage_container(
     }
     if let Some(ref mf) = xapk_manifest {
         if min_sdk.is_none() {
-            min_sdk = mf
-                .min_sdk_version
-                .as_ref()
-                .and_then(parse_flexible_u32);
+            min_sdk = mf.min_sdk_version.as_ref().and_then(parse_flexible_u32);
         }
         if let Some(ref perms) = mf.permissions {
             for p in perms {
@@ -823,9 +820,9 @@ fn compute_sha256_streaming(file: &mut File) -> CoreResult<String> {
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|err| AppError::filesystem(format!("failed reading package for hash: {err}")))?;
+        let n = file.read(&mut buf).map_err(|err| {
+            AppError::filesystem(format!("failed reading package for hash: {err}"))
+        })?;
         if n == 0 {
             break;
         }
@@ -855,9 +852,8 @@ fn read_u32_le(buf: &[u8], offset: usize) -> Option<u32> {
 }
 
 fn read_u64_le(buf: &[u8], offset: usize) -> Option<u64> {
-    buf.get(offset..offset + 8).map(|b| {
-        u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
-    })
+    buf.get(offset..offset + 8)
+        .map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
 }
 
 fn validate_zip_entry_path(name: &str) -> CoreResult<()> {
@@ -907,7 +903,9 @@ fn validate_android_package_id(pkg: &str) -> CoreResult<()> {
         .split('.')
         .all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
     {
-        return Err(AppError::validation("invalid package identifier characters"));
+        return Err(AppError::validation(
+            "invalid package identifier characters",
+        ));
     }
     Ok(())
 }
@@ -966,15 +964,17 @@ fn parse_zip_central_directory_streaming<R: Read + Seek>(
             break;
         }
     }
-    let eocd_rel = eocd_rel
-        .ok_or_else(|| AppError::validation("ZIP end-of-central-directory not found"))?;
+    let eocd_rel =
+        eocd_rel.ok_or_else(|| AppError::validation("ZIP end-of-central-directory not found"))?;
     let eocd_abs = tail_start + eocd_rel as u64;
 
     let mut total_entries = read_u16_le(&tail, eocd_rel + 10).unwrap_or(0) as u64;
     let mut cd_size = read_u32_le(&tail, eocd_rel + 12).unwrap_or(0) as u64;
     let mut cd_offset = read_u32_le(&tail, eocd_rel + 16).unwrap_or(0) as u64;
 
-    if (total_entries == u16::MAX as u64 || cd_size == u32::MAX as u64 || cd_offset == u32::MAX as u64)
+    if (total_entries == u16::MAX as u64
+        || cd_size == u32::MAX as u64
+        || cd_offset == u32::MAX as u64)
         && eocd_abs >= 20
     {
         let mut loc = [0u8; 20];
@@ -988,12 +988,12 @@ fn parse_zip_central_directory_streaming<R: Read + Seek>(
             let z64_off = read_u64_le(&loc, 8).unwrap_or(0);
             if z64_off + 56 <= eocd_abs {
                 let mut z64 = [0u8; 56];
-                reader
-                    .seek(SeekFrom::Start(z64_off))
-                    .map_err(|err| AppError::filesystem(format!("failed seeking Zip64 EOCD: {err}")))?;
-                reader
-                    .read_exact(&mut z64)
-                    .map_err(|err| AppError::filesystem(format!("failed reading Zip64 EOCD: {err}")))?;
+                reader.seek(SeekFrom::Start(z64_off)).map_err(|err| {
+                    AppError::filesystem(format!("failed seeking Zip64 EOCD: {err}"))
+                })?;
+                reader.read_exact(&mut z64).map_err(|err| {
+                    AppError::filesystem(format!("failed reading Zip64 EOCD: {err}"))
+                })?;
                 if &z64[0..4] == b"PK\x06\x06" {
                     total_entries = read_u64_le(&z64, 32).unwrap_or(total_entries);
                     cd_size = read_u64_le(&z64, 40).unwrap_or(cd_size);
@@ -1105,7 +1105,10 @@ fn resolve_zip64_extra(extra: &[u8], comp32: u64, uncomp32: u64, local32: u64) -
     (comp, uncomp, local)
 }
 
-fn local_payload_offset<R: Read + Seek>(reader: &mut R, local_header_offset: u64) -> CoreResult<u64> {
+fn local_payload_offset<R: Read + Seek>(
+    reader: &mut R,
+    local_header_offset: u64,
+) -> CoreResult<u64> {
     reader
         .seek(SeekFrom::Start(local_header_offset))
         .map_err(|err| AppError::filesystem(format!("failed seeking local ZIP header: {err}")))?;
@@ -1149,9 +1152,13 @@ fn extract_zip_entry_capped<R: Read + Seek>(
             bounded_src
                 .take(max_bytes + 1)
                 .read_to_end(&mut out)
-                .map_err(|err| AppError::validation(format!("failed reading stored ZIP entry: {err}")))?;
+                .map_err(|err| {
+                    AppError::validation(format!("failed reading stored ZIP entry: {err}"))
+                })?;
             if out.len() as u64 > max_bytes {
-                return Err(AppError::validation("ZIP entry exceeded safe uncompressed cap"));
+                return Err(AppError::validation(
+                    "ZIP entry exceeded safe uncompressed cap",
+                ));
             }
             Ok(out)
         }
@@ -1161,7 +1168,9 @@ fn extract_zip_entry_capped<R: Read + Seek>(
             decoder
                 .take(max_bytes + 1)
                 .read_to_end(&mut out)
-                .map_err(|err| AppError::validation(format!("failed inflating ZIP entry: {err}")))?;
+                .map_err(|err| {
+                    AppError::validation(format!("failed inflating ZIP entry: {err}"))
+                })?;
             if out.len() as u64 > max_bytes {
                 return Err(AppError::validation(format!(
                     "ZIP entry '{}' exceeded decompression limit (zip bomb protection)",
@@ -1189,7 +1198,10 @@ fn extract_zip_entry_to_file_capped<R: Read + Seek>(
         .map_err(|err| AppError::filesystem(format!("failed seeking ZIP entry payload: {err}")))?;
 
     let file = File::create(dest).map_err(|err| {
-        AppError::filesystem(format!("failed creating staged file {}: {err}", dest.display()))
+        AppError::filesystem(format!(
+            "failed creating staged file {}: {err}",
+            dest.display()
+        ))
     })?;
     let mut writer = BufWriter::new(file);
     let bounded_src = reader.take(entry.compressed_size);
@@ -1207,7 +1219,12 @@ fn extract_zip_entry_to_file_capped<R: Read + Seek>(
                 if n == 0 {
                     break;
                 }
-                check_budget(&mut written, total_staged_bytes, n as u64, entry_limit_bytes)?;
+                check_budget(
+                    &mut written,
+                    total_staged_bytes,
+                    n as u64,
+                    entry_limit_bytes,
+                )?;
                 writer.write_all(&buf[..n]).map_err(|err| {
                     AppError::filesystem(format!("failed writing staged payload: {err}"))
                 })?;
@@ -1216,13 +1233,18 @@ fn extract_zip_entry_to_file_capped<R: Read + Seek>(
         8 => {
             let mut stream = DeflateDecoder::new(bounded_src);
             loop {
-                let n = stream
-                    .read(&mut buf)
-                    .map_err(|err| AppError::validation(format!("failed inflating entry: {err}")))?;
+                let n = stream.read(&mut buf).map_err(|err| {
+                    AppError::validation(format!("failed inflating entry: {err}"))
+                })?;
                 if n == 0 {
                     break;
                 }
-                check_budget(&mut written, total_staged_bytes, n as u64, entry_limit_bytes)?;
+                check_budget(
+                    &mut written,
+                    total_staged_bytes,
+                    n as u64,
+                    entry_limit_bytes,
+                )?;
                 writer.write_all(&buf[..n]).map_err(|err| {
                     AppError::filesystem(format!("failed writing staged payload: {err}"))
                 })?;
@@ -1284,9 +1306,9 @@ struct SubRangeReader<'a> {
 
 impl<'a> SubRangeReader<'a> {
     fn new(inner: &'a mut File, base: u64, len: u64) -> CoreResult<Self> {
-        inner
-            .seek(SeekFrom::Start(base))
-            .map_err(|err| AppError::filesystem(format!("failed seeking embedded APK slice: {err}")))?;
+        inner.seek(SeekFrom::Start(base)).map_err(|err| {
+            AppError::filesystem(format!("failed seeking embedded APK slice: {err}"))
+        })?;
         Ok(Self {
             inner,
             base,
@@ -1705,8 +1727,13 @@ mod tests {
     fn inspects_and_stages_valid_apks_and_xapk_split_bundles() {
         let dir = temp_dir_for_test("ff_split_bundle_test");
         let base_axml = build_axml_with_split("com.example.splitapp", None, "3.0.0", 300, 24);
-        let split_x86_axml =
-            build_axml_with_split("com.example.splitapp", Some("config.x86_64"), "3.0.0", 300, 24);
+        let split_x86_axml = build_axml_with_split(
+            "com.example.splitapp",
+            Some("config.x86_64"),
+            "3.0.0",
+            300,
+            24,
+        );
         let split_arm_axml = build_axml_with_split(
             "com.example.splitapp",
             Some("config.arm64_v8a"),
@@ -1737,12 +1764,18 @@ mod tests {
             ("split_x86_64.apk", &x86_apk),
             ("split_arm64_v8a.apk", &arm_apk),
         ]);
-        File::create(&apks_path).unwrap().write_all(&apks_zip).unwrap();
+        File::create(&apks_path)
+            .unwrap()
+            .write_all(&apks_zip)
+            .unwrap();
 
         let staged = stage_package_bundle_for_install(&apks_path, 34, &["x86_64"])
             .expect("APKS bundle stages cleanly");
         assert_eq!(staged.report.format, PackageFormat::SplitApksBundle);
-        assert_eq!(staged.report.compatibility, CompatibilityAssessment::Compatible);
+        assert_eq!(
+            staged.report.compatibility,
+            CompatibilityAssessment::Compatible
+        );
         assert_eq!(staged.report.split_apk_names.len(), 3);
         assert_eq!(staged.apk_paths.len(), 2); // base.apk + split_x86_64.apk only
 
@@ -1780,7 +1813,10 @@ mod tests {
                 b"OBB_ASSET_DATA",
             ),
         ]);
-        File::create(&xapk_path).unwrap().write_all(&xapk_zip).unwrap();
+        File::create(&xapk_path)
+            .unwrap()
+            .write_all(&xapk_zip)
+            .unwrap();
 
         let staged_xapk = stage_package_bundle_for_install(&xapk_path, 34, &["x86_64"])
             .expect("XAPK bundle stages cleanly");
@@ -1821,24 +1857,31 @@ mod tests {
             ("base.apk", &base_apk),
             ("payload.obb", b"BAD"),
         ]);
-        File::create(&bad_xapk).unwrap().write_all(&evil_zip).unwrap();
+        File::create(&bad_xapk)
+            .unwrap()
+            .write_all(&evil_zip)
+            .unwrap();
         let err = inspect_apk(&bad_xapk, 34, "x86_64").expect_err("must reject traversal");
         assert!(err.to_string().contains(".."));
 
         // Inconsistent split package identifiers inside .apks
-        let other_axml = build_axml_with_split("com.example.rogue", Some("config.x86_64"), "1.0", 1, 21);
+        let other_axml =
+            build_axml_with_split("com.example.rogue", Some("config.x86_64"), "1.0", 1, 21);
         let other_apk = build_stored_zip(&[
             ("AndroidManifest.xml", &other_axml),
             ("META-INF/CERT.RSA", b"SIG"),
         ]);
         let bad_apks = dir.join("mismatch.apks");
-        let mismatch_zip = build_stored_zip(&[
-            ("base.apk", &base_apk),
-            ("rogue.apk", &other_apk),
-        ]);
-        File::create(&bad_apks).unwrap().write_all(&mismatch_zip).unwrap();
-        let err2 = inspect_apk(&bad_apks, 34, "x86_64").expect_err("must reject mixed package names");
-        assert!(err2.to_string().contains("inconsistent package identifiers"));
+        let mismatch_zip = build_stored_zip(&[("base.apk", &base_apk), ("rogue.apk", &other_apk)]);
+        File::create(&bad_apks)
+            .unwrap()
+            .write_all(&mismatch_zip)
+            .unwrap();
+        let err2 =
+            inspect_apk(&bad_apks, 34, "x86_64").expect_err("must reject mixed package names");
+        assert!(err2
+            .to_string()
+            .contains("inconsistent package identifiers"));
 
         // Unsupported minSdkVersion classification
         let high_sdk_axml = build_axml_with_split("com.example.future", None, "9.0", 900, 99);
@@ -1847,7 +1890,10 @@ mod tests {
             ("AndroidManifest.xml", &high_sdk_axml),
             ("META-INF/CERT.RSA", b"SIG"),
         ]);
-        File::create(&high_sdk_apk).unwrap().write_all(&high_sdk_zip).unwrap();
+        File::create(&high_sdk_apk)
+            .unwrap()
+            .write_all(&high_sdk_zip)
+            .unwrap();
         let future_report = inspect_apk(&high_sdk_apk, 34, "x86_64").expect("future APK inspects");
         assert_eq!(
             future_report.compatibility,
@@ -1864,7 +1910,10 @@ mod tests {
             return;
         }
         let report = inspect_apk(fixture, 28, "x86_64").expect("fixture APK inspection");
-        assert_eq!(report.package_name.as_deref(), Some("com.fflauncher.poctest"));
+        assert_eq!(
+            report.package_name.as_deref(),
+            Some("com.fflauncher.poctest")
+        );
         assert_eq!(report.version_name.as_deref(), Some("1.0.0"));
         assert_eq!(report.version_code, Some(1));
         assert_eq!(report.min_sdk_version, Some(24));

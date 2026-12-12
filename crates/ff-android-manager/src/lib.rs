@@ -222,9 +222,13 @@ impl AdbBridge {
         let output = Command::new(&self.adb_path)
             .args(["-s", &self.serial, "shell", "dumpsys", "SurfaceFlinger"])
             .output()
-            .map_err(|err| AppError::runtime(format!("adb dumpsys SurfaceFlinger failed: {err}")))?;
+            .map_err(|err| {
+                AppError::runtime(format!("adb dumpsys SurfaceFlinger failed: {err}"))
+            })?;
         if !output.status.success() {
-            return Err(AppError::runtime("adb dumpsys SurfaceFlinger returned error"));
+            return Err(AppError::runtime(
+                "adb dumpsys SurfaceFlinger returned error",
+            ));
         }
         let gles = String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -332,7 +336,9 @@ impl AdbBridge {
         let output = Command::new(&self.adb_path)
             .args(["-s", &self.serial, "shell", "pm", "list", "packages", pkg])
             .output()
-            .map_err(|err| AppError::runtime(format!("adb pm list packages check failed: {err}")))?;
+            .map_err(|err| {
+                AppError::runtime(format!("adb pm list packages check failed: {err}"))
+            })?;
         if !output.status.success() {
             return Err(AppError::runtime(format!(
                 "adb list packages error: {}",
@@ -423,14 +429,20 @@ impl AdbBridge {
     }
 
     /// Atomically installs a split-APK set (`adb install-multiple -r`) only when confirmed.
-    pub fn install_multiple_apks(&self, apk_paths: &[PathBuf], user_confirmed: bool) -> CoreResult<()> {
+    pub fn install_multiple_apks(
+        &self,
+        apk_paths: &[PathBuf],
+        user_confirmed: bool,
+    ) -> CoreResult<()> {
         if !user_confirmed {
             return Err(AppError::validation(
                 "split APK installation requires explicit user confirmation",
             ));
         }
         if apk_paths.is_empty() {
-            return Err(AppError::validation("no APK payloads supplied for install-multiple"));
+            return Err(AppError::validation(
+                "no APK payloads supplied for install-multiple",
+            ));
         }
         for path in apk_paths {
             if !path.is_file() {
@@ -581,9 +593,10 @@ impl AdbBridge {
 
         match report.format {
             PackageFormat::StandardApk => {
-                let first = staged.apk_paths.first().ok_or_else(|| {
-                    AppError::runtime("missing staged standard APK path")
-                })?;
+                let first = staged
+                    .apk_paths
+                    .first()
+                    .ok_or_else(|| AppError::runtime("missing staged standard APK path"))?;
                 self.install_apk(first, true)?;
             }
             PackageFormat::SplitApksBundle | PackageFormat::XapkBundle => {
@@ -621,10 +634,14 @@ impl AdbBridge {
             ));
         }
         if !(120..=640).contains(&dpi) {
-            return Err(AppError::validation("display DPI must be between 120 and 640"));
+            return Err(AppError::validation(
+                "display DPI must be between 120 and 640",
+            ));
         }
         if !(15..=144).contains(&fps_cap) {
-            return Err(AppError::validation("FPS target must be between 15 and 144"));
+            return Err(AppError::validation(
+                "FPS target must be between 15 and 144",
+            ));
         }
 
         let size_arg = format!("{width}x{height}");
@@ -688,7 +705,11 @@ impl AdbBridge {
         let size_s = String::from_utf8_lossy(&out_size.stdout).trim().to_string();
         let dpi_s = String::from_utf8_lossy(&out_dpi.stdout).trim().to_string();
         Ok((
-            if size_s.is_empty() { None } else { Some(size_s) },
+            if size_s.is_empty() {
+                None
+            } else {
+                Some(size_s)
+            },
             if dpi_s.is_empty() { None } else { Some(dpi_s) },
         ))
     }
@@ -805,14 +826,15 @@ fn parse_batched_guest_packages_output(stdout: &str) -> Vec<GuestPackageInfo> {
                     if let Some((pkg_name, _)) = rest.split_once(']') {
                         if third_party.contains(pkg_name) {
                             current_pkg = Some(pkg_name.to_string());
-                            meta.entry(pkg_name.to_string()).or_insert_with(|| GuestPackageInfo {
-                                package_name: pkg_name.to_string(),
-                                version_name: None,
-                                version_code: None,
-                                primary_cpu_abi: None,
-                                first_install_time: None,
-                                running_pid: pids.get(pkg_name).copied(),
-                            });
+                            meta.entry(pkg_name.to_string())
+                                .or_insert_with(|| GuestPackageInfo {
+                                    package_name: pkg_name.to_string(),
+                                    version_name: None,
+                                    version_code: None,
+                                    primary_cpu_abi: None,
+                                    first_install_time: None,
+                                    running_pid: pids.get(pkg_name).copied(),
+                                });
                         } else {
                             current_pkg = None;
                         }
@@ -823,7 +845,11 @@ fn parse_batched_guest_packages_output(stdout: &str) -> Vec<GuestPackageInfo> {
                 if let Some(ref pkg) = current_pkg {
                     if let Some(entry) = meta.get_mut(pkg) {
                         if let Some(vc_part) = line.strip_prefix("versionCode=") {
-                            if let Some(vc_num) = vc_part.split_whitespace().next().and_then(|s| s.parse::<u32>().ok()) {
+                            if let Some(vc_num) = vc_part
+                                .split_whitespace()
+                                .next()
+                                .and_then(|s| s.parse::<u32>().ok())
+                            {
                                 if entry.version_code.is_none() {
                                     entry.version_code = Some(vc_num);
                                 }
@@ -834,7 +860,10 @@ fn parse_batched_guest_packages_output(stdout: &str) -> Vec<GuestPackageInfo> {
                             }
                         } else if let Some(abi) = line.strip_prefix("primaryCpuAbi=") {
                             let clean_abi = abi.trim();
-                            if entry.primary_cpu_abi.is_none() && !clean_abi.is_empty() && clean_abi != "null" {
+                            if entry.primary_cpu_abi.is_none()
+                                && !clean_abi.is_empty()
+                                && clean_abi != "null"
+                            {
                                 entry.primary_cpu_abi = Some(clean_abi.to_string());
                             }
                         } else if let Some(ft) = line.strip_prefix("firstInstallTime=") {
@@ -867,12 +896,18 @@ fn parse_batched_guest_packages_output(stdout: &str) -> Vec<GuestPackageInfo> {
 fn summarize_install_failure(stdout: &str, stderr: &str) -> String {
     let combined = format!("{} {}", stdout.trim(), stderr.trim());
     if combined.contains("INSTALL_FAILED_NO_MATCHING_ABIS") {
-        format!("Native ABI mismatch on Android runtime (INSTALL_FAILED_NO_MATCHING_ABIS): {combined}")
+        format!(
+            "Native ABI mismatch on Android runtime (INSTALL_FAILED_NO_MATCHING_ABIS): {combined}"
+        )
     } else if combined.contains("INSTALL_FAILED_VERSION_DOWNGRADE") {
         format!("Cannot downgrade existing installed version (INSTALL_FAILED_VERSION_DOWNGRADE): {combined}")
     } else if combined.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") {
-        format!("Insufficient Android guest storage (INSTALL_FAILED_INSUFFICIENT_STORAGE): {combined}")
-    } else if combined.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || combined.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES") {
+        format!(
+            "Insufficient Android guest storage (INSTALL_FAILED_INSUFFICIENT_STORAGE): {combined}"
+        )
+    } else if combined.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE")
+        || combined.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES")
+    {
         format!("Package signature error or mismatch: {combined}")
     } else {
         combined.trim().to_string()
@@ -937,7 +972,9 @@ mod tests {
         let Ok(bridge) = AdbBridge::discover(5555) else {
             return;
         };
-        assert!(bridge.install_apk(Path::new("nonexistent.apk"), false).is_err());
+        assert!(bridge
+            .install_apk(Path::new("nonexistent.apk"), false)
+            .is_err());
         assert!(bridge
             .install_multiple_apks(&[PathBuf::from("nonexistent.apk")], false)
             .is_err());

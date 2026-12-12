@@ -9,8 +9,8 @@ use ff_core::{AppError, AppPaths, CoreResult};
 use ff_database::{Database, DownloadRecord, StoreLibraryHint, UpsertDownloadInput};
 use ff_diagnostics::query_free_disk_mb;
 use ff_downloads::{
-    download_file_resumable, DownloadProgress, DownloadRequest, DownloadState, DOWNLOAD_CTRL_CANCEL,
-    DOWNLOAD_CTRL_PAUSE, DOWNLOAD_CTRL_RUN,
+    download_file_resumable, DownloadProgress, DownloadRequest, DownloadState,
+    DOWNLOAD_CTRL_CANCEL, DOWNLOAD_CTRL_PAUSE, DOWNLOAD_CTRL_RUN,
 };
 use ff_store::{StoreCatalogueCache, StoreEntry, StorePageQuery};
 use ff_vm_manager::{validate_storage_headroom, QemuWhpxSupervisor};
@@ -224,11 +224,9 @@ impl StoreDownloadCoordinator {
         };
         db.upsert_download(&initial_input)?;
 
-        let record = db
-            .get_download(&dl_id)?
-            .ok_or_else(|| AppError::Internal {
-                message: "failed reloading queued download record".to_string(),
-            })?;
+        let record = db.get_download(&dl_id)?.ok_or_else(|| AppError::Internal {
+            message: "failed reloading queued download record".to_string(),
+        })?;
         let _ = app.emit(DOWNLOAD_PROGRESS_EVENT, &record);
 
         self.spawn_download_task(
@@ -271,9 +269,7 @@ impl StoreDownloadCoordinator {
                 error_message: None,
             })?;
         }
-        let updated = db
-            .get_download(download_id)?
-            .unwrap_or(rec);
+        let updated = db.get_download(download_id)?.unwrap_or(rec);
         let _ = app.emit(DOWNLOAD_PROGRESS_EVENT, &updated);
         Ok(updated)
     }
@@ -438,7 +434,11 @@ impl StoreDownloadCoordinator {
                 file_name,
                 expected_sha256: sha256.clone(),
             };
-            let dest_str = paths.downloads_dir.join(&req.file_name).display().to_string();
+            let dest_str = paths
+                .downloads_dir
+                .join(&req.file_name)
+                .display()
+                .to_string();
 
             let db_prog = Arc::clone(&db);
             let app_prog = app.clone();
@@ -446,23 +446,28 @@ impl StoreDownloadCoordinator {
             let url_prog = source_url.clone();
             let sha_prog = sha256.clone();
 
-            let res = download_file_resumable(&req, &paths.downloads_dir, ctrl, move |p: &DownloadProgress| {
-                let status_str = download_state_to_str(p.state).to_string();
-                let _ = db_prog.upsert_download(&UpsertDownloadInput {
-                    id: p.id.clone(),
-                    game_id: game_id_prog.clone(),
-                    source_url: url_prog.clone(),
-                    destination_path: p.destination_path.clone(),
-                    total_bytes: p.total_bytes,
-                    downloaded_bytes: p.downloaded_bytes,
-                    sha256: sha_prog.clone(),
-                    status: status_str,
-                    error_message: None,
-                });
-                if let Ok(Some(rec)) = db_prog.get_download(&p.id) {
-                    let _ = app_prog.emit(DOWNLOAD_PROGRESS_EVENT, &rec);
-                }
-            })
+            let res = download_file_resumable(
+                &req,
+                &paths.downloads_dir,
+                ctrl,
+                move |p: &DownloadProgress| {
+                    let status_str = download_state_to_str(p.state).to_string();
+                    let _ = db_prog.upsert_download(&UpsertDownloadInput {
+                        id: p.id.clone(),
+                        game_id: game_id_prog.clone(),
+                        source_url: url_prog.clone(),
+                        destination_path: p.destination_path.clone(),
+                        total_bytes: p.total_bytes,
+                        downloaded_bytes: p.downloaded_bytes,
+                        sha256: sha_prog.clone(),
+                        status: status_str,
+                        error_message: None,
+                    });
+                    if let Ok(Some(rec)) = db_prog.get_download(&p.id) {
+                        let _ = app_prog.emit(DOWNLOAD_PROGRESS_EVENT, &rec);
+                    }
+                },
+            )
             .await;
 
             match res {
@@ -479,10 +484,7 @@ impl StoreDownloadCoordinator {
                         let _ = db.record_diagnostic_event(
                             "downloads",
                             "info",
-                            &format!(
-                                "Completed & SHA-256 verified download {}",
-                                final_prog.id
-                            ),
+                            &format!("Completed & SHA-256 verified download {}", final_prog.id),
                             None,
                         );
                         info!(id = %final_prog.id, verified = final_prog.sha256_verified, "download completed");
@@ -552,12 +554,8 @@ fn install_verified_package_with_tracking(
     let preview = inspect_package_for_abilist(package_path, api, &abi_refs)?;
 
     if let Some(gid) = game_id {
-        let _ = db.mark_package_install_state(
-            gid,
-            "installing",
-            recorded_path,
-            Some(&preview.sha256),
-        );
+        let _ =
+            db.mark_package_install_state(gid, "installing", recorded_path, Some(&preview.sha256));
     }
 
     match adb.install_package_bundle(package_path, user_confirmed) {

@@ -176,14 +176,17 @@ fn classify_hardware(
     }
 
     if total_ram_mb >= 12_288 && diag.cpu_logical_cores >= 8 {
-        reasons.push("x86_64 CPU, >=8 logical cores, >=12 GB RAM, and WHPX operational.".to_string());
+        reasons
+            .push("x86_64 CPU, >=8 logical cores, >=12 GB RAM, and WHPX operational.".to_string());
         (
             HardwareCompatibilityTier::Compatible,
             PerformanceProfile::Balanced,
             reasons,
         )
     } else {
-        reasons.push("Compatible hardware with conservative resource allocation recommended.".to_string());
+        reasons.push(
+            "Compatible hardware with conservative resource allocation recommended.".to_string(),
+        );
         (
             HardwareCompatibilityTier::CompatibleWithLimitations,
             PerformanceProfile::Potato,
@@ -359,11 +362,7 @@ mod win32_telemetry {
         ) -> i32;
         fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
         fn GetCurrentProcess() -> isize;
-        fn OpenProcess(
-            dw_desired_access: u32,
-            b_inherit_handle: i32,
-            dw_process_id: u32,
-        ) -> isize;
+        fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> isize;
         fn CloseHandle(h_object: isize) -> i32;
         fn GetProcessTimes(
             h_process: isize,
@@ -557,7 +556,8 @@ mod win32_telemetry {
 
         for pid in pids {
             // SAFETY: OpenProcess returns null or a valid query handle closed below before continuing.
-            let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid) };
+            let h =
+                unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid) };
             let handle = if h == 0 {
                 // SAFETY: Retry with minimal query right if target denies VM_READ; null handled below.
                 unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) }
@@ -607,7 +607,8 @@ mod win32_telemetry {
                     let dt_100ns = now.duration_since(prev.sampled_at).as_nanos() as u64 / 100;
                     let d_proc = total_cpu_100ns.saturating_sub(prev.proc_time_100ns);
                     if dt_100ns > 0 && logical_cores > 0 {
-                        let raw = ((d_proc as f64) / ((dt_100ns as f64) * (logical_cores as f64))) * 100.0;
+                        let raw = ((d_proc as f64) / ((dt_100ns as f64) * (logical_cores as f64)))
+                            * 100.0;
                         Some(((raw.clamp(0.0, 100.0) as f32) * 10.0).round() / 10.0)
                     } else {
                         None
@@ -725,7 +726,10 @@ mod tests {
     #[test]
     fn adaptive_sampling_respects_mode_targets() {
         assert_eq!(MonitoringMode::Active.sampling_interval_ms(), Some(1500));
-        assert_eq!(MonitoringMode::Background.sampling_interval_ms(), Some(7000));
+        assert_eq!(
+            MonitoringMode::Background.sampling_interval_ms(),
+            Some(7000)
+        );
         assert_eq!(MonitoringMode::Idle.sampling_interval_ms(), None);
     }
 

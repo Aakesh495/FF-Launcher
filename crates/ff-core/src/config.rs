@@ -32,7 +32,11 @@ pub struct AppBootstrap {
 }
 
 impl AppBootstrap {
-    pub fn new(app_version: impl Into<String>, paths: &AppPaths, runtime_state: impl Into<String>) -> Self {
+    pub fn new(
+        app_version: impl Into<String>,
+        paths: &AppPaths,
+        runtime_state: impl Into<String>,
+    ) -> Self {
         Self {
             app_name: "FF Launcher".to_string(),
             app_version: app_version.into(),

@@ -83,7 +83,10 @@ impl StoreCatalogue {
 
     pub fn load_from_file(path: &Path) -> CoreResult<Self> {
         let raw = std::fs::read_to_string(path).map_err(|err| {
-            AppError::filesystem(format!("failed to read catalogue {}: {err}", path.display()))
+            AppError::filesystem(format!(
+                "failed to read catalogue {}: {err}",
+                path.display()
+            ))
         })?;
         Self::from_json_str(&raw)
     }
@@ -93,7 +96,9 @@ impl StoreCatalogue {
             .map_err(|err| AppError::validation(format!("invalid catalogue JSON: {err}")))?;
         for entry in &parsed.entries {
             if entry.id.trim().is_empty() || entry.package_name.trim().is_empty() {
-                return Err(AppError::validation("store entry missing id or packageName"));
+                return Err(AppError::validation(
+                    "store entry missing id or packageName",
+                ));
             }
             if let Some(url) = &entry.download_url {
                 if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") {
@@ -148,7 +153,10 @@ impl StoreCatalogue {
                     || entry.title.to_ascii_lowercase().contains(&q)
                     || entry.package_name.to_ascii_lowercase().contains(&q)
                     || entry.publisher.to_ascii_lowercase().contains(&q)
-                    || entry.tags.iter().any(|t| t.to_ascii_lowercase().contains(&q));
+                    || entry
+                        .tags
+                        .iter()
+                        .any(|t| t.to_ascii_lowercase().contains(&q));
                 matches_cat && matches_query
             })
             .collect()
@@ -166,11 +174,7 @@ impl StoreCatalogue {
         let total_pages = total_entries.max(1).div_ceil(page_size);
         let page = params.page.clamp(1, total_pages);
         let start = (page - 1) * page_size;
-        let paged = matches
-            .into_iter()
-            .skip(start)
-            .take(page_size)
-            .collect();
+        let paged = matches.into_iter().skip(start).take(page_size).collect();
 
         StorePageResult {
             catalogue_version: self.catalogue_version.clone(),
@@ -209,12 +213,9 @@ impl StoreCatalogueCache {
     }
 
     pub fn load_cached(&self) -> CoreResult<(StoreCatalogue, bool)> {
-        let mut guard = self
-            .inner
-            .lock()
-            .map_err(|_| AppError::Internal {
-                message: "store cache lock poisoned".to_string(),
-            })?;
+        let mut guard = self.inner.lock().map_err(|_| AppError::Internal {
+            message: "store cache lock poisoned".to_string(),
+        })?;
 
         if let Some(entry) = guard.as_ref() {
             if entry.loaded_at.elapsed() < self.ttl {

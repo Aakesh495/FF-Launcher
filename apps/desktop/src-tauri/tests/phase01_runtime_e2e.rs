@@ -19,7 +19,10 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
         "Android 14 x86_64 runtime must be provisioned under {}",
         paths.runtimes_dir.display()
     );
-    assert!(resolve_emulator_path().is_ok(), "AOSP emulator.exe must exist");
+    assert!(
+        resolve_emulator_path().is_ok(),
+        "AOSP emulator.exe must exist"
+    );
 
     let apk_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -29,7 +32,10 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
         .join("fixtures")
         .join("ff-poc-test.apk");
     let report = inspect_apk(&apk_path, 34, "x86_64").expect("PoC APK inspects cleanly");
-    assert_eq!(report.package_name.as_deref(), Some("com.fflauncher.poctest"));
+    assert_eq!(
+        report.package_name.as_deref(),
+        Some("com.fflauncher.poctest")
+    );
     assert!(report.requires_user_confirmation);
     assert_eq!(report.compatibility, CompatibilityAssessment::Compatible);
 
@@ -47,7 +53,9 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
     let t_boot0 = Instant::now();
     let cfg1 = mk_cfg();
     let adb_serial = cfg1.adb_serial();
-    supervisor.start_gfxstream(cfg1).expect("cycle 1 WHPX start");
+    supervisor
+        .start_gfxstream(cfg1)
+        .expect("cycle 1 WHPX start");
     let qmp1 = supervisor.query_qmp_status().expect("cycle 1 QMP running");
     assert_eq!(qmp1, "running");
 
@@ -98,7 +106,9 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
     std::thread::sleep(Duration::from_secs(2));
     let mut pid = None;
     for _ in 0..8 {
-        pid = adb.package_pid("com.fflauncher.poctest").expect("pidof query");
+        pid = adb
+            .package_pid("com.fflauncher.poctest")
+            .expect("pidof query");
         if pid.is_some() {
             break;
         }
@@ -116,14 +126,20 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
             .is_some(),
         "com.fflauncher.poctest exited unexpectedly shortly after launch"
     );
-    println!("[Cycle 1] launched com.fflauncher.poctest sustained pid={:?}", pid);
+    println!(
+        "[Cycle 1] launched com.fflauncher.poctest sustained pid={:?}",
+        pid
+    );
 
     // Cycle 2: Clean QMP restart & userdata package persistence check
     let t_boot2 = Instant::now();
     supervisor
         .restart_gfxstream(mk_cfg())
         .expect("cycle 2 restart");
-    assert_eq!(supervisor.query_qmp_status().expect("cycle 2 QMP"), "running");
+    assert_eq!(
+        supervisor.query_qmp_status().expect("cycle 2 QMP"),
+        "running"
+    );
     adb.wait_for_boot_completed(Duration::from_secs(120))
         .expect("cycle 2 boot");
     assert!(
@@ -133,17 +149,26 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
             .any(|p| p == "com.fflauncher.poctest"),
         "installed package must persist across clean QMP restart"
     );
-    println!("[Cycle 2] restart boot={:.2}s package persisted=true", t_boot2.elapsed().as_secs_f64());
+    println!(
+        "[Cycle 2] restart boot={:.2}s package persisted=true",
+        t_boot2.elapsed().as_secs_f64()
+    );
 
     // Cycle 3: Clean QMP restart -> Forced termination -> Recovery boot -> Uninstall
     let t_boot3 = Instant::now();
     supervisor
         .restart_gfxstream(mk_cfg())
         .expect("cycle 3 restart");
-    assert_eq!(supervisor.query_qmp_status().expect("cycle 3 QMP"), "running");
+    assert_eq!(
+        supervisor.query_qmp_status().expect("cycle 3 QMP"),
+        "running"
+    );
     adb.wait_for_boot_completed(Duration::from_secs(120))
         .expect("cycle 3 boot");
-    println!("[Cycle 3] restart boot={:.2}s -> simulating forced crash", t_boot3.elapsed().as_secs_f64());
+    println!(
+        "[Cycle 3] restart boot={:.2}s -> simulating forced crash",
+        t_boot3.elapsed().as_secs_f64()
+    );
 
     supervisor
         .terminate_active_child_for_recovery()
@@ -157,7 +182,10 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
         .start_gfxstream(mk_cfg())
         .expect("recovery boot after forced termination");
     assert!(supervisor.last_error().is_none());
-    assert_eq!(supervisor.query_qmp_status().expect("recovery QMP"), "running");
+    assert_eq!(
+        supervisor.query_qmp_status().expect("recovery QMP"),
+        "running"
+    );
     adb.wait_for_boot_completed(Duration::from_secs(120))
         .expect("recovery boot completed");
     assert!(
@@ -178,5 +206,8 @@ fn phase01_full_whpx_boot_apk_and_3cycle_recovery() {
 
     supervisor.stop().expect("final graceful QMP shutdown");
     assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Stopped);
-    println!("[Recovery Cycle 4] boot={:.2}s uninstall=true final_stop=Stopped", t_rec.elapsed().as_secs_f64());
+    println!(
+        "[Recovery Cycle 4] boot={:.2}s uninstall=true final_stop=Stopped",
+        t_rec.elapsed().as_secs_f64()
+    );
 }

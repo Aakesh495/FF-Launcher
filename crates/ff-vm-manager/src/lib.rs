@@ -161,7 +161,9 @@ impl QemuLaunchConfig {
             return Err(AppError::validation("ports must be non-zero"));
         }
         if self.serial_port == Some(0) {
-            return Err(AppError::validation("serial_port must be non-zero when set"));
+            return Err(AppError::validation(
+                "serial_port must be non-zero when set",
+            ));
         }
         if let Some(kernel) = &self.kernel_path {
             validate_non_empty_binary(kernel, "kernel image")?;
@@ -332,15 +334,15 @@ pub fn build_qemu_args(cfg: &QemuLaunchConfig) -> CoreResult<Vec<String>> {
     } else {
         let display_backend = match cfg.graphics_backend {
             GraphicsBackend::SwiftShaderFallback => "sdl",
-            GraphicsBackend::Auto
-            | GraphicsBackend::Vulkan
-            | GraphicsBackend::Direct3D11Angle => "sdl,gl=on",
+            GraphicsBackend::Auto | GraphicsBackend::Vulkan | GraphicsBackend::Direct3D11Angle => {
+                "sdl,gl=on"
+            }
         };
         let vga_device = match cfg.graphics_backend {
             GraphicsBackend::SwiftShaderFallback => "virtio-vga",
-            GraphicsBackend::Auto
-            | GraphicsBackend::Vulkan
-            | GraphicsBackend::Direct3D11Angle => "virtio-vga-gl",
+            GraphicsBackend::Auto | GraphicsBackend::Vulkan | GraphicsBackend::Direct3D11Angle => {
+                "virtio-vga-gl"
+            }
         };
         args.extend([
             "-display".to_string(),
@@ -467,13 +469,17 @@ impl GfxstreamLaunchConfig {
             return Err(AppError::validation("memory_mb must be at least 512 MB"));
         }
         if self.width < 320 || self.height < 320 || self.dpi < 120 {
-            return Err(AppError::validation("display resolution or DPI below minimum threshold"));
+            return Err(AppError::validation(
+                "display resolution or DPI below minimum threshold",
+            ));
         }
         if self.console_port < 5554
             || self.console_port > 5584
             || !self.console_port.is_multiple_of(2)
         {
-            return Err(AppError::validation("console_port must be an even port in 5554..=5584"));
+            return Err(AppError::validation(
+                "console_port must be an even port in 5554..=5584",
+            ));
         }
         if self.qmp_port == 0 {
             return Err(AppError::validation("qmp_port must be non-zero"));
@@ -492,7 +498,10 @@ pub fn ensure_aosp_avd_config(cfg: &GfxstreamLaunchConfig) -> CoreResult<PathBuf
     let avd_dir = cfg.avd_home.join(format!("{}.avd", cfg.avd_name));
     let avd_ini = cfg.avd_home.join(format!("{}.ini", cfg.avd_name));
     std::fs::create_dir_all(&avd_dir).map_err(|err| {
-        AppError::filesystem(format!("failed creating AVD dir {}: {err}", avd_dir.display()))
+        AppError::filesystem(format!(
+            "failed creating AVD dir {}: {err}",
+            avd_dir.display()
+        ))
     })?;
 
     let ini_content = format!(
@@ -552,7 +561,9 @@ fn map_gfxstream_gpu_mode(backend: GraphicsBackend) -> &'static str {
     match backend {
         // Explicit `host` uses physical GPU Vulkan/GLES via gfxstream; avoid `-gpu auto`
         // because on AMD Radeon Windows systems it silently falls back to SwiftShader.
-        GraphicsBackend::Auto | GraphicsBackend::Vulkan | GraphicsBackend::Direct3D11Angle => "host",
+        GraphicsBackend::Auto | GraphicsBackend::Vulkan | GraphicsBackend::Direct3D11Angle => {
+            "host"
+        }
         GraphicsBackend::SwiftShaderFallback => "swiftshader",
     }
 }
@@ -682,7 +693,9 @@ impl QemuImgManager {
             .args(["snapshot", "-c", snapshot_name])
             .arg(target)
             .output()
-            .map_err(|err| AppError::runtime(format!("failed to execute qemu-img snapshot: {err}")))?;
+            .map_err(|err| {
+                AppError::runtime(format!("failed to execute qemu-img snapshot: {err}"))
+            })?;
 
         if !output.status.success() {
             return Err(AppError::runtime(format!(
@@ -971,8 +984,12 @@ fn encode_qmp_input_events(events: &[QmpInputEvent]) -> CoreResult<Vec<serde_jso
             QmpInputEvent::AbsMove { norm_x, norm_y } => {
                 let ax = norm_to_qmp_abs(*norm_x)?;
                 let ay = norm_to_qmp_abs(*norm_y)?;
-                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }));
-                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }));
+                out.push(
+                    serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }),
+                );
+                out.push(
+                    serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }),
+                );
             }
             QmpInputEvent::MouseButton { button, down } => {
                 let btn = validate_mouse_button(button)?;
@@ -990,8 +1007,12 @@ fn encode_qmp_input_events(events: &[QmpInputEvent]) -> CoreResult<Vec<serde_jso
             QmpInputEvent::Tap { norm_x, norm_y } => {
                 let ax = norm_to_qmp_abs(*norm_x)?;
                 let ay = norm_to_qmp_abs(*norm_y)?;
-                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }));
-                out.push(serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }));
+                out.push(
+                    serde_json::json!({ "type": "abs", "data": { "axis": "x", "value": ax } }),
+                );
+                out.push(
+                    serde_json::json!({ "type": "abs", "data": { "axis": "y", "value": ay } }),
+                );
                 out.push(serde_json::json!({ "type": "btn", "data": { "down": true, "button": "left" } }));
                 out.push(serde_json::json!({ "type": "btn", "data": { "down": false, "button": "left" } }));
             }
@@ -1064,9 +1085,7 @@ impl QemuWhpxSupervisor {
     }
 
     pub fn has_display_window(&self) -> bool {
-        self.active_pid()
-            .and_then(find_display_hwnd)
-            .is_some()
+        self.active_pid().and_then(find_display_hwnd).is_some()
     }
 
     pub fn is_display_fullscreen(&self) -> bool {
@@ -1100,7 +1119,9 @@ impl QemuWhpxSupervisor {
         if let Some(vm) = guard.as_mut() {
             match vm.child.try_wait() {
                 Ok(None) => {
-                    return Err(AppError::runtime("a runtime VM instance is already running"));
+                    return Err(AppError::runtime(
+                        "a runtime VM instance is already running",
+                    ));
                 }
                 Ok(Some(status)) => {
                     if let Some(exited_vm) = guard.take() {
@@ -1279,7 +1300,9 @@ impl QemuWhpxSupervisor {
                 }
                 return Err(AppError::runtime(msg));
             }
-            return Err(AppError::runtime(format!("VM exited prematurely with status {exit}")));
+            return Err(AppError::runtime(format!(
+                "VM exited prematurely with status {exit}"
+            )));
         }
         Ok(vm.qmp_port)
     }
@@ -1404,12 +1427,7 @@ impl QemuWhpxSupervisor {
                 }
                 Err(_) => RuntimeLifecycleState::Error,
             }
-        } else if self
-            .last_error
-            .lock()
-            .map(|g| g.is_some())
-            .unwrap_or(false)
-        {
+        } else if self.last_error.lock().map(|g| g.is_some()).unwrap_or(false) {
             RuntimeLifecycleState::Error
         } else if self.image_installed {
             RuntimeLifecycleState::Stopped
@@ -1434,7 +1452,10 @@ impl RuntimeBackend for QemuWhpxSupervisor {
         let state = self.lifecycle_state();
         let summary = match (qemu_ready, self.image_installed) {
             (true, true) => "WHPX QEMU + AOSP gfxstream hardware runtime ready.".to_string(),
-            (true, false) => "QEMU 10.2 WHPX supervisor verified; AOSP system image provisioning pending.".to_string(),
+            (true, false) => {
+                "QEMU 10.2 WHPX supervisor verified; AOSP system image provisioning pending."
+                    .to_string()
+            }
             (false, _) => "QEMU binary not found on host.".to_string(),
         };
 
@@ -1484,7 +1505,9 @@ mod tests {
         assert!(args
             .iter()
             .any(|a| a == "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt"));
-        assert!(args.iter().any(|a| a.contains("hostfwd=tcp:127.0.0.1:5555-:5555")));
+        assert!(args
+            .iter()
+            .any(|a| a.contains("hostfwd=tcp:127.0.0.1:5555-:5555")));
     }
 
     #[test]
@@ -1515,8 +1538,12 @@ mod tests {
 
         if let Ok(mgr) = QemuImgManager::discover() {
             let ud = dir.join("nested").join("userdata.qcow2");
-            assert!(mgr.ensure_persistent_userdata_qcow2(&ud, 64).expect("create new"));
-            assert!(!mgr.ensure_persistent_userdata_qcow2(&ud, 64).expect("reuse existing"));
+            assert!(mgr
+                .ensure_persistent_userdata_qcow2(&ud, 64)
+                .expect("create new"));
+            assert!(!mgr
+                .ensure_persistent_userdata_qcow2(&ud, 64)
+                .expect("reuse existing"));
         }
 
         let _ = fs::remove_dir_all(&dir);
@@ -1545,7 +1572,9 @@ mod tests {
         // Verify insufficient storage guard both directly and via checked image creation.
         assert!(validate_storage_headroom(Some(500), 1024).is_err());
         let oversized = dir.join("too_big.qcow2");
-        assert!(mgr.create_qcow2_checked(&oversized, 64, u64::MAX / 2).is_err());
+        assert!(mgr
+            .create_qcow2_checked(&oversized, 64, u64::MAX / 2)
+            .is_err());
         assert!(!oversized.exists());
 
         let _ = fs::remove_dir_all(&dir);
@@ -1619,7 +1648,10 @@ mod tests {
         assert!(!status.is_empty());
 
         supervisor.stop().expect("QEMU clean shutdown");
-        assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Uninitialized);
+        assert_eq!(
+            supervisor.lifecycle_state(),
+            RuntimeLifecycleState::Uninitialized
+        );
     }
 
     #[test]
@@ -1642,12 +1674,18 @@ mod tests {
 
         // Cycle 1: start & verify QMP
         supervisor.start(mk_cfg()).expect("cycle 1 start");
-        assert!(!supervisor.query_qmp_status().expect("cycle 1 qmp").is_empty());
+        assert!(!supervisor
+            .query_qmp_status()
+            .expect("cycle 1 qmp")
+            .is_empty());
 
         // Cycle 2: clean restart
         supervisor.restart(mk_cfg()).expect("cycle 2 restart");
         assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Running);
-        assert!(!supervisor.query_qmp_status().expect("cycle 2 qmp").is_empty());
+        assert!(!supervisor
+            .query_qmp_status()
+            .expect("cycle 2 qmp")
+            .is_empty());
 
         // Simulate abrupt child termination & verify premature exit detection + recovery
         supervisor
@@ -1660,7 +1698,10 @@ mod tests {
         supervisor.start(mk_cfg()).expect("recovery start");
         assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Running);
         assert!(supervisor.last_error().is_none());
-        assert!(!supervisor.query_qmp_status().expect("recovery qmp").is_empty());
+        assert!(!supervisor
+            .query_qmp_status()
+            .expect("recovery qmp")
+            .is_empty());
 
         supervisor.stop().expect("final stop");
         assert_eq!(supervisor.lifecycle_state(), RuntimeLifecycleState::Stopped);
@@ -1722,7 +1763,10 @@ mod tests {
         ])
         .expect("input encoding succeeds");
         assert_eq!(encoded.len(), 5);
-        assert_eq!(encoded[1].pointer("/data/value").and_then(|v| v.as_u64()), Some(16384));
+        assert_eq!(
+            encoded[1].pointer("/data/value").and_then(|v| v.as_u64()),
+            Some(16384)
+        );
 
         assert!(encode_qmp_input_events(&[QmpInputEvent::Tap {
             norm_x: 1.2,
@@ -1748,8 +1792,8 @@ mod tests {
             }
         });
 
-        let mut client = QmpClient::connect_with_retry(port, Duration::from_secs(2))
-            .expect("connect mock QMP");
+        let mut client =
+            QmpClient::connect_with_retry(port, Duration::from_secs(2)).expect("connect mock QMP");
         let us1 = client
             .send_input_events(&[QmpInputEvent::Tap {
                 norm_x: 0.25,

@@ -192,11 +192,13 @@ pub fn load_protected_token(path: &Path) -> CoreResult<Option<String>> {
     }
     #[cfg(windows)]
     {
-        let bytes = fs::read(path)
-            .map_err(|err| AppError::filesystem(format!("failed reading protected token: {err}")))?;
+        let bytes = fs::read(path).map_err(|err| {
+            AppError::filesystem(format!("failed reading protected token: {err}"))
+        })?;
         let plain = unprotect_secret_dpapi(&bytes)?;
-        let token = String::from_utf8(plain)
-            .map_err(|_| AppError::Internal { message: "invalid UTF-8 token".to_string() })?;
+        let token = String::from_utf8(plain).map_err(|_| AppError::Internal {
+            message: "invalid UTF-8 token".to_string(),
+        })?;
         Ok(Some(token))
     }
     #[cfg(not(windows))]
@@ -232,7 +234,9 @@ mod tests {
         save_protected_token(&token_file, secret).expect("protect token");
 
         let raw_on_disk = fs::read(&token_file).unwrap();
-        assert!(!raw_on_disk.windows(secret.len()).any(|w| w == secret.as_bytes()));
+        assert!(!raw_on_disk
+            .windows(secret.len())
+            .any(|w| w == secret.as_bytes()));
 
         let restored = load_protected_token(&token_file).expect("unprotect token");
         assert_eq!(restored.as_deref(), Some(secret));

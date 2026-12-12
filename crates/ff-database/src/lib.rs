@@ -11,15 +11,15 @@ use rusqlite::{params, Connection};
 use tracing::info;
 
 use crate::migrations::{map_db_err, run_migrations};
+use crate::models::{
+    graphics_backend_to_str, parse_graphics_backend, parse_performance_profile,
+    performance_profile_to_str,
+};
 pub use crate::models::{
     AppSettingsRecord, ControlBindingRecord, ControlProfileRecord, DiagnosticEventRecord,
     DownloadRecord, GuestPackageSyncInput, LaunchHistoryRecord, LibraryGameRecord,
     LocalProfileRecord, StoreLibraryHint, UpdateAppSettingsInput, UpsertControlBindingInput,
     UpsertControlProfileInput, UpsertDownloadInput,
-};
-use crate::models::{
-    graphics_backend_to_str, parse_graphics_backend, parse_performance_profile,
-    performance_profile_to_str,
 };
 
 pub const DEFAULT_GUEST_PROFILE_ID: &str = "guest-default";
@@ -157,8 +157,8 @@ impl Database {
                     .ok_or_else(|| AppError::Internal {
                         message: format!("invalid stored performance profile: {profile_str}"),
                     })?;
-                let preferred_graphics_backend = parse_graphics_backend(&graphics_str)
-                    .ok_or_else(|| AppError::Internal {
+                let preferred_graphics_backend =
+                    parse_graphics_backend(&graphics_str).ok_or_else(|| AppError::Internal {
                         message: format!("invalid stored graphics backend: {graphics_str}"),
                     })?;
                 Ok(AppSettingsRecord {
@@ -176,26 +176,39 @@ impl Database {
         )
     }
 
-    pub fn update_app_settings(&self, input: &UpdateAppSettingsInput) -> CoreResult<AppSettingsRecord> {
+    pub fn update_app_settings(
+        &self,
+        input: &UpdateAppSettingsInput,
+    ) -> CoreResult<AppSettingsRecord> {
         let current = self.get_app_settings()?;
         let custom_vcpu = input.custom_vcpu_count.unwrap_or(current.custom_vcpu_count);
         let custom_mem = input.custom_memory_mb.unwrap_or(current.custom_memory_mb);
         let custom_fps = input.custom_fps_cap.unwrap_or(current.custom_fps_cap);
 
         if !(1..=32).contains(&custom_vcpu) {
-            return Err(AppError::validation("customVcpuCount must be between 1 and 32"));
+            return Err(AppError::validation(
+                "customVcpuCount must be between 1 and 32",
+            ));
         }
         if !(512..=32768).contains(&custom_mem) {
-            return Err(AppError::validation("customMemoryMb must be between 512 and 32768"));
+            return Err(AppError::validation(
+                "customMemoryMb must be between 512 and 32768",
+            ));
         }
         if !(15..=144).contains(&custom_fps) {
-            return Err(AppError::validation("customFpsCap must be between 15 and 144"));
+            return Err(AppError::validation(
+                "customFpsCap must be between 15 and 144",
+            ));
         }
 
         let profile_str = performance_profile_to_str(input.active_performance_profile);
         let graphics_str = graphics_backend_to_str(input.preferred_graphics_backend);
         let reduce_int = if input.reduce_ui_animations { 1 } else { 0 };
-        let adaptive_int = if input.adaptive_monitoring_enabled { 1 } else { 0 };
+        let adaptive_int = if input.adaptive_monitoring_enabled {
+            1
+        } else {
+            0
+        };
 
         let conn = self.lock_conn()?;
         let tx = conn.unchecked_transaction().map_err(map_db_err)?;
@@ -246,7 +259,9 @@ impl Database {
         details_json: Option<&str>,
     ) -> CoreResult<()> {
         if !matches!(severity, "info" | "warning" | "error") {
-            return Err(AppError::validation("severity must be info, warning, or error"));
+            return Err(AppError::validation(
+                "severity must be info, warning, or error",
+            ));
         }
 
         let conn = self.lock_conn()?;
@@ -259,7 +274,10 @@ impl Database {
         Ok(())
     }
 
-    pub fn list_recent_diagnostic_events(&self, limit: usize) -> CoreResult<Vec<DiagnosticEventRecord>> {
+    pub fn list_recent_diagnostic_events(
+        &self,
+        limit: usize,
+    ) -> CoreResult<Vec<DiagnosticEventRecord>> {
         let clamped = limit.clamp(1, 100) as i64;
         let conn = self.lock_conn()?;
         let mut stmt = conn
@@ -496,7 +514,9 @@ impl Database {
             )
             .map_err(map_db_err)?;
         let rows = stmt
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(map_db_err)?;
         let mut out = Vec::new();
         for row in rows {
@@ -665,9 +685,10 @@ impl Database {
         tx.commit().map_err(map_db_err)?;
         drop(conn);
 
-        self.get_control_profile(input.id.trim())?.ok_or_else(|| AppError::Internal {
-            message: "upserted control profile not found".to_string(),
-        })
+        self.get_control_profile(input.id.trim())?
+            .ok_or_else(|| AppError::Internal {
+                message: "upserted control profile not found".to_string(),
+            })
     }
 
     pub fn set_active_control_profile(&self, id: &str) -> CoreResult<ControlProfileRecord> {
@@ -741,10 +762,8 @@ impl Database {
         guest_pkgs: &[GuestPackageSyncInput],
         store_hints: &HashMap<String, StoreLibraryHint>,
     ) -> CoreResult<()> {
-        let active_set: HashSet<&str> = guest_pkgs
-            .iter()
-            .map(|p| p.package_name.as_str())
-            .collect();
+        let active_set: HashSet<&str> =
+            guest_pkgs.iter().map(|p| p.package_name.as_str()).collect();
 
         let conn = self.lock_conn()?;
         let tx = conn.unchecked_transaction().map_err(map_db_err)?;
@@ -1144,7 +1163,11 @@ fn seed_guest_defaults(conn: &mut Connection) -> CoreResult<()> {
     for (mode, label, profile) in [
         ("potato", "Potato Mode", PerformanceProfile::Potato),
         ("balanced", "Balanced Mode", PerformanceProfile::Balanced),
-        ("performance", "Performance Mode", PerformanceProfile::Performance),
+        (
+            "performance",
+            "Performance Mode",
+            PerformanceProfile::Performance,
+        ),
         ("custom", "Custom Mode", PerformanceProfile::Custom),
     ] {
         let gp_id = format!("gp-guest-{mode}");
@@ -1215,9 +1238,7 @@ fn is_update_available(
     };
     let inst_t = inst.trim();
     let store_t = store_ver.trim();
-    if inst_t.is_empty()
-        || store_t.is_empty()
-        || !store_t.starts_with(|c: char| c.is_ascii_digit())
+    if inst_t.is_empty() || store_t.is_empty() || !store_t.starts_with(|c: char| c.is_ascii_digit())
     {
         return false;
     }
@@ -1291,13 +1312,17 @@ fn validate_control_profile_input(input: &UpsertControlProfileInput) -> CoreResu
         ));
     }
     if !(120..=640).contains(&input.target_dpi) {
-        return Err(AppError::validation("targetDpi must be between 120 and 640"));
+        return Err(AppError::validation(
+            "targetDpi must be between 120 and 640",
+        ));
     }
     if !(15..=144).contains(&input.target_fps) {
         return Err(AppError::validation("targetFps must be between 15 and 144"));
     }
     if input.bindings.len() > 64 {
-        return Err(AppError::validation("maximum 64 key/mouse bindings per profile"));
+        return Err(AppError::validation(
+            "maximum 64 key/mouse bindings per profile",
+        ));
     }
     for b in &input.bindings {
         if !matches!(
@@ -1361,14 +1386,78 @@ fn seed_default_control_profiles(conn: &mut Connection) -> CoreResult<()> {
     .map_err(map_db_err)?;
 
     let default_bindings = [
-        ("b-def-w", "Move Forward / Up", "keyboard", "KeyW", "qcode:w", None, None),
-        ("b-def-a", "Move Left", "keyboard", "KeyA", "qcode:a", None, None),
-        ("b-def-s", "Move Back / Down", "keyboard", "KeyS", "qcode:s", None, None),
-        ("b-def-d", "Move Right", "keyboard", "KeyD", "qcode:d", None, None),
-        ("b-def-spc", "Jump / Confirm", "keyboard", "Space", "qcode:spc", None, None),
-        ("b-def-esc", "Back / Pause", "keyboard", "Escape", "qcode:esc", None, None),
-        ("b-def-lmb", "Primary Click / Tap", "mouse_button", "MouseLeft", "btn:left", Some(0.50), Some(0.50)),
-        ("b-def-rmb", "Secondary Click", "mouse_button", "MouseRight", "btn:right", Some(0.85), Some(0.50)),
+        (
+            "b-def-w",
+            "Move Forward / Up",
+            "keyboard",
+            "KeyW",
+            "qcode:w",
+            None,
+            None,
+        ),
+        (
+            "b-def-a",
+            "Move Left",
+            "keyboard",
+            "KeyA",
+            "qcode:a",
+            None,
+            None,
+        ),
+        (
+            "b-def-s",
+            "Move Back / Down",
+            "keyboard",
+            "KeyS",
+            "qcode:s",
+            None,
+            None,
+        ),
+        (
+            "b-def-d",
+            "Move Right",
+            "keyboard",
+            "KeyD",
+            "qcode:d",
+            None,
+            None,
+        ),
+        (
+            "b-def-spc",
+            "Jump / Confirm",
+            "keyboard",
+            "Space",
+            "qcode:spc",
+            None,
+            None,
+        ),
+        (
+            "b-def-esc",
+            "Back / Pause",
+            "keyboard",
+            "Escape",
+            "qcode:esc",
+            None,
+            None,
+        ),
+        (
+            "b-def-lmb",
+            "Primary Click / Tap",
+            "mouse_button",
+            "MouseLeft",
+            "btn:left",
+            Some(0.50),
+            Some(0.50),
+        ),
+        (
+            "b-def-rmb",
+            "Secondary Click",
+            "mouse_button",
+            "MouseRight",
+            "btn:right",
+            Some(0.85),
+            Some(0.50),
+        ),
     ];
     for (idx, (bid, action, kind, key, target, nx, ny)) in default_bindings.iter().enumerate() {
         tx.execute(
@@ -1392,14 +1481,78 @@ fn seed_default_control_profiles(conn: &mut Connection) -> CoreResult<()> {
     .map_err(map_db_err)?;
 
     let shooter_bindings = [
-        ("b-sht-w", "D-Pad Forward", "tap_zone", "KeyW", "tap:0.18,0.62", Some(0.18), Some(0.62)),
-        ("b-sht-a", "D-Pad Left", "tap_zone", "KeyA", "tap:0.12,0.72", Some(0.12), Some(0.72)),
-        ("b-sht-s", "D-Pad Back", "tap_zone", "KeyS", "tap:0.18,0.82", Some(0.18), Some(0.82)),
-        ("b-sht-d", "D-Pad Right", "tap_zone", "KeyD", "tap:0.24,0.72", Some(0.24), Some(0.72)),
-        ("b-sht-fire", "Fire Weapon", "tap_zone", "MouseLeft", "tap:0.86,0.74", Some(0.86), Some(0.74)),
-        ("b-sht-aim", "ADS / Scope", "tap_zone", "MouseRight", "tap:0.90,0.46", Some(0.90), Some(0.46)),
-        ("b-sht-jump", "Jump / Vault", "tap_zone", "Space", "tap:0.92,0.60", Some(0.92), Some(0.60)),
-        ("b-sht-reload", "Reload", "tap_zone", "KeyR", "tap:0.75,0.86", Some(0.75), Some(0.86)),
+        (
+            "b-sht-w",
+            "D-Pad Forward",
+            "tap_zone",
+            "KeyW",
+            "tap:0.18,0.62",
+            Some(0.18),
+            Some(0.62),
+        ),
+        (
+            "b-sht-a",
+            "D-Pad Left",
+            "tap_zone",
+            "KeyA",
+            "tap:0.12,0.72",
+            Some(0.12),
+            Some(0.72),
+        ),
+        (
+            "b-sht-s",
+            "D-Pad Back",
+            "tap_zone",
+            "KeyS",
+            "tap:0.18,0.82",
+            Some(0.18),
+            Some(0.82),
+        ),
+        (
+            "b-sht-d",
+            "D-Pad Right",
+            "tap_zone",
+            "KeyD",
+            "tap:0.24,0.72",
+            Some(0.24),
+            Some(0.72),
+        ),
+        (
+            "b-sht-fire",
+            "Fire Weapon",
+            "tap_zone",
+            "MouseLeft",
+            "tap:0.86,0.74",
+            Some(0.86),
+            Some(0.74),
+        ),
+        (
+            "b-sht-aim",
+            "ADS / Scope",
+            "tap_zone",
+            "MouseRight",
+            "tap:0.90,0.46",
+            Some(0.90),
+            Some(0.46),
+        ),
+        (
+            "b-sht-jump",
+            "Jump / Vault",
+            "tap_zone",
+            "Space",
+            "tap:0.92,0.60",
+            Some(0.92),
+            Some(0.60),
+        ),
+        (
+            "b-sht-reload",
+            "Reload",
+            "tap_zone",
+            "KeyR",
+            "tap:0.75,0.86",
+            Some(0.75),
+            Some(0.86),
+        ),
     ];
     for (idx, (bid, action, kind, key, target, nx, ny)) in shooter_bindings.iter().enumerate() {
         tx.execute(
@@ -1430,8 +1583,13 @@ mod tests {
         assert!(profile.is_guest);
         assert_eq!(profile.display_name, "Guest Gamer");
 
-        let settings = db.get_app_settings().expect("default settings should exist");
-        assert_eq!(settings.active_performance_profile, PerformanceProfile::Balanced);
+        let settings = db
+            .get_app_settings()
+            .expect("default settings should exist");
+        assert_eq!(
+            settings.active_performance_profile,
+            PerformanceProfile::Balanced
+        );
         assert_eq!(settings.preferred_graphics_backend, GraphicsBackend::Auto);
         assert!(!settings.reduce_ui_animations);
         assert!(settings.adaptive_monitoring_enabled);
@@ -1460,7 +1618,10 @@ mod tests {
                     custom_fps_cap: Some(75),
                 })
                 .expect("update should persist");
-            assert_eq!(updated.active_performance_profile, PerformanceProfile::Custom);
+            assert_eq!(
+                updated.active_performance_profile,
+                PerformanceProfile::Custom
+            );
             assert_eq!(updated.custom_vcpu_count, 3);
             assert_eq!(updated.custom_memory_mb, 2560);
             assert_eq!(updated.custom_fps_cap, 75);
@@ -1473,7 +1634,10 @@ mod tests {
         {
             let db = Database::open(&db_path).expect("reopen should succeed");
             let settings = db.get_app_settings().expect("settings should reload");
-            assert_eq!(settings.active_performance_profile, PerformanceProfile::Custom);
+            assert_eq!(
+                settings.active_performance_profile,
+                PerformanceProfile::Custom
+            );
             assert_eq!(settings.custom_vcpu_count, 3);
             assert_eq!(settings.custom_memory_mb, 2560);
             assert_eq!(settings.custom_fps_cap, 75);
@@ -1692,13 +1856,21 @@ mod tests {
         let mut pids = HashMap::new();
         pids.insert("com.fflauncher.poctest".to_string(), 2057);
 
-        let games = db.list_library_games(&hints, &pids).expect("list library games");
+        let games = db
+            .list_library_games(&hints, &pids)
+            .expect("list library games");
         assert_eq!(games.len(), 2);
-        let fdroid = games.iter().find(|g| g.package_name == "org.fdroid.fdroid").unwrap();
+        let fdroid = games
+            .iter()
+            .find(|g| g.package_name == "org.fdroid.fdroid")
+            .unwrap();
         assert_eq!(fdroid.installed_version.as_deref(), Some("1.20.0"));
         assert!(fdroid.update_available);
 
-        let poc = games.iter().find(|g| g.package_name == "com.fflauncher.poctest").unwrap();
+        let poc = games
+            .iter()
+            .find(|g| g.package_name == "com.fflauncher.poctest")
+            .unwrap();
         assert!(poc.is_running);
         assert_eq!(poc.running_pid, Some(2057));
 

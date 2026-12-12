@@ -2,9 +2,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use ff_android_manager::AdbBridge;
-use ff_apk_manager::{
-    inspect_package_for_abilist, CompatibilityAssessment, PackageFormat,
-};
+use ff_apk_manager::{inspect_package_for_abilist, CompatibilityAssessment, PackageFormat};
 use ff_core::AppPaths;
 use ff_runtime_api::{GraphicsBackend, RuntimeLifecycleState};
 use ff_vm_manager::{
@@ -41,7 +39,9 @@ fn phase04_split_xapk_obb_and_arm_block_e2e() {
 
     let supervisor = QemuWhpxSupervisor::new(true);
     let t0 = Instant::now();
-    supervisor.start_gfxstream(cfg).expect("WHPX start_gfxstream");
+    supervisor
+        .start_gfxstream(cfg)
+        .expect("WHPX start_gfxstream");
 
     let adb = AdbBridge::discover_serial(&serial).expect("ADB serial");
     adb.wait_for_boot_completed(Duration::from_secs(90))
@@ -72,7 +72,9 @@ fn phase04_split_xapk_obb_and_arm_block_e2e() {
     let arm_err = adb
         .install_package_bundle(&arm_xapk, true)
         .expect_err("must reject ARM64 bundle cleanly without faking install");
-    assert!(arm_err.to_string().contains("requires verified ARM translation"));
+    assert!(arm_err
+        .to_string()
+        .contains("requires verified ARM translation"));
 
     // 2. Compatible multi-split XAPK with OBB payload: unconfirmed rejected, confirmed succeeds
     let split_report =
@@ -104,7 +106,10 @@ fn phase04_split_xapk_obb_and_arm_block_e2e() {
     let pid = adb
         .package_pid("com.fflauncher.poctest")
         .expect("pid query");
-    assert!(pid.is_some(), "expected running PID for split-installed PoC");
+    assert!(
+        pid.is_some(),
+        "expected running PID for split-installed PoC"
+    );
 
     // 4. Uninstall cleanly
     adb.uninstall_package("com.fflauncher.poctest")

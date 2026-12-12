@@ -43,7 +43,9 @@ fn phase06_live_my_games_pm_sync_play_and_uninstall_e2e() {
 
     let supervisor = QemuWhpxSupervisor::new(true);
     let t0 = Instant::now();
-    supervisor.start_gfxstream(cfg).expect("WHPX start_gfxstream");
+    supervisor
+        .start_gfxstream(cfg)
+        .expect("WHPX start_gfxstream");
 
     let adb = AdbBridge::discover_serial(&serial).expect("ADB serial");
     adb.wait_for_boot_completed(Duration::from_secs(90))
@@ -112,7 +114,10 @@ fn phase06_live_my_games_pm_sync_play_and_uninstall_e2e() {
         .iter()
         .find(|g| g.package_name == "com.fflauncher.poctest")
         .expect("PoC present while running");
-    assert!(poc_running.is_running, "expected batched sync to detect running PID");
+    assert!(
+        poc_running.is_running,
+        "expected batched sync to detect running PID"
+    );
     assert!(poc_running.running_pid.is_some());
     db.record_game_launch(
         "com.fflauncher.poctest",
