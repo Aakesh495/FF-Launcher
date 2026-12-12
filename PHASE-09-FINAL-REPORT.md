@@ -11,21 +11,22 @@
 - **Current Version:** `0.1.0` (Phase 09 Pre-Release Candidate `0.1.0-rc`)
 - **Architecture:** Tauri 2 + React 19 + TypeScript 5 + Tailwind CSS 4 + Rust 12-crate backend + Tokio + SQLite (`rusqlite` bundled WAL) + Bun + pure 64-bit AOSP 14 (`sdk_phone64_x86_64`) + QEMU / Android Emulator (`emulator.exe` v37.4.3.0) + Windows Hypervisor Platform (WHPX) + hardware `gfxstream` + ADB
 - **Git Branch:** `main`
-- **Latest Pre-Publish Commit:** `15175d9` (preceded by `0380002` and `d3eb94d` on Phase 09; all Phase 00–08 history preserved)
+- **Latest Pre-Report Commit:** `48771cf` (prior Phase 09 commits: `d3eb94d`, `0380002`, `15175d9`, `b11756d`; all Phase 00–08 history preserved)
 
 ---
 
 ## B. GitHub Publication & Security Audit Status
 
-| Field | Current Status |
+| Field | Verified State |
 |---|---|
-| **Target Repository Name** | `FF-Launcher` (owner: `Aakesh495`, verified logged in via `gh auth status` with `repo`, `workflow` scopes) |
-| **Intended Visibility** | `PUBLIC` |
-| **Target Default Branch** | `main` |
-| **Remote & Public Push Status** | **Pending Owner License Confirmation** (`Aakesh495/FF-Launcher` does not yet exist on GitHub; held at Step 4 gate per Part 2 §8 & Part 10) |
-| **GitHub Release Status** | **Pending Public Repo Creation & Push** (assets staged locally under [release/v0.1.0-rc](./release/v0.1.0-rc/)) |
-| **Licensing Status** | **Pending Confirmation** (`Cargo.toml` carries provisional `MIT OR Apache-2.0` metadata from Phase 1; no root `LICENSE` file generated yet) |
-| **Git History Secret Audit** | **PASSED (`0` Secrets Found)** — scanned all historical blobs via `git rev-list --all` regex check (`0` hits) + `git rev-list --objects --all` size audit (largest blob: `Cargo.lock` `116,157` B; zero SQLite `.sqlite`/`.wal`/`.shm`, zero `.qcow2`/`.img`/`.iso`, zero `.pem`/`.pfx`/`.key`, zero `.env` secrets) |
+| **Repository Name** | `FF-Launcher` (`Aakesh495/FF-Launcher`) |
+| **Visibility** | **PUBLIC** (verified via unauthenticated `https://api.github.com/repos/Aakesh495/FF-Launcher` -> `private: false`) |
+| **Repository URL** | https://github.com/Aakesh495/FF-Launcher |
+| **Default Branch** | `main` |
+| **Release Tag Published** | `v0.1.0-rc` (pointing to commit `48771cf0451da5a933b6d2b64bd659ce80b393ab`) |
+| **GitHub Release URL** | https://github.com/Aakesh495/FF-Launcher/releases/tag/v0.1.0-rc (`FF Launcher — Phase 09 RC`, `isDraft: false`, `isPrerelease: true`; uploaded `FF.Launcher_0.1.0_x64_en-US.msi`, `FF.Launcher_0.1.0_x64-setup.exe`, and `SHA256SUMS.txt`) |
+| **Licensing Status** | **Confirmed — Source-Available / All Rights Reserved** (owner-confirmed [LICENSE](./LICENSE); no open-source redistribution grant; workspace `Cargo.toml` package metadata retained alongside [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)) |
+| **Git History Secret Audit** | **PASSED (`0` Secrets Found)** — scanned all historical blobs via `git rev-list --all` regex check (`0` hits) + `git rev-list --objects --all` size audit (largest blob: `Cargo.lock` `116,157` B; zero SQLite `.sqlite`/`.wal`/`.shm`, zero `.qcow2`/`.img`/`.iso`, zero `.pem`/`.pfx`/`.key`, zero `.env` secrets) and verified `0` excluded files on `origin/main` |
 | **Excluded File Categories (Verified via `.gitignore`)** | `*.db`, `*.sqlite*`, `*-wal`, `*-shm`, `logs/`, `target/`, `node_modules/`, `apps/desktop/dist/`, `*.qcow2`, `*.img`, `*.iso`, `*.apk` (except safe `tests/fixtures/*.apk`), `*.apks`, `*.xapk` (except `tests/fixtures/*.xapk`), `*.obb`, `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.crt`, `*.dmp`, `backups/`, `release/` |
 | **Private Off-Git Backups Created & Verified** | `D:\Aakesh\Backups\FFLauncher-pre-phase09-2026-12-12\` (`84` files, `6,644,657,413` bytes = ~`6.19 GiB` covering `%LOCALAPPDATA%\FFLauncher\data\*` incl. `-wal`/`-shm` and `runtimes\android-14-x86_64\*`; launcher/VM stopped during backup) |
 
@@ -104,16 +105,14 @@ All 7 `#[ignore]` integration suites executed individually and **PASSED** on Win
 2. **Unsigned Binaries:** No Windows Authenticode certificate is attached (`NotSigned`); SmartScreen will prompt unless code-signed.
 3. **Free Fire & Free Fire MAX (`com.dts.freefireth` / `com.dts.freefiremax`):** Blocked on pure `x86_64` AOSP without licensed GMS and authorized ARM64 translation.
 4. **Hardware Telemetry Boundaries:** Non-admin hosts report CPU die temp and GPU%/VRAM honestly as `Unavailable`.
-5. **License Confirmation Pending:** Formal open-source / distribution `LICENSE` file requires owner confirmation prior to public GitHub push & Release creation.
 
 ---
 
-## G. Pending Manual Tests & Decisions
+## G. Pending Manual Tests
 
-1. **Owner License Decision (Required for GitHub Publish):** Confirm exact license (`MIT OR Apache-2.0`, `MIT`, `Apache-2.0`, or Proprietary / All Rights Reserved) before creating & pushing `PUBLIC` repo `Aakesh495/FF-Launcher` + publishing the **FF Launcher — Phase 09 RC** GitHub Release.
-2. **Manual Screen-Reader & Zoom QA:** Live Windows Narrator / NVDA traversal and `200%` DPI display scaling layout verification inside the running WebView2 window.
-3. **Interactive Clean-VM PerMachine MSI Install & Multi-Hour Soak:** Full elevated `msiexec /i` install/upgrade/uninstall on a disposable VM plus extended multi-hour runtime soak test.
-4. **Authenticode Code Signing:** Signing `.exe`, `.msi`, and `-setup.exe` with an official certificate before wide public distribution.
+1. **Manual Screen-Reader & Zoom QA:** Live Windows Narrator / NVDA traversal and `200%` DPI display scaling layout verification inside the running WebView2 window.
+2. **Interactive Clean-VM PerMachine MSI Install & Multi-Hour Soak:** Full elevated `msiexec /i` install/upgrade/uninstall on a disposable VM plus extended multi-hour runtime soak test.
+3. **Authenticode Code Signing:** Signing `.exe`, `.msi`, and `-setup.exe` with an official certificate before wide public distribution.
 
 ---
 
@@ -121,4 +120,4 @@ All 7 `#[ignore]` integration suites executed individually and **PASSED** on Win
 
 **Classification:** **RELEASE CANDIDATE**
 
-All technical Phase 09 QA gates—full Git history secret audit, private DB/runtime backups, UI polish, documentation (`README.md`, `CHANGELOG.md`, `THIRD-PARTY-NOTICES.md`), all 7 live integration suites, clean NSIS install/launch/uninstall, MSI integrity check, cold/warm desktop benchmarks, zero-warning Clippy/rustfmt, and release installer generation—passed cleanly. Because manual Narrator/200%-zoom verification, Authenticode code signing, elevated PerMachine MSI install, and owner confirmation of the repository `LICENSE` + public GitHub push remain pending, FF Launcher v0.1.0 is classified honestly as **RELEASE CANDIDATE** (pre-release) rather than **PRODUCTION READY**.
+All technical Phase 09 QA gates—full Git history secret audit, private DB/runtime backups, owner-confirmed [LICENSE](./LICENSE), public GitHub publication (`https://github.com/Aakesh495/FF-Launcher`), `v0.1.0-rc` GitHub pre-release upload, UI polish, documentation (`README.md`, `CHANGELOG.md`, `THIRD-PARTY-NOTICES.md`), all 7 live integration suites, clean NSIS install/launch/uninstall, MSI integrity check, cold/warm desktop benchmarks, zero-warning Clippy/rustfmt, and release installer generation—passed cleanly. Because manual Narrator/200%-zoom verification, Authenticode code signing, elevated PerMachine MSI install, and multi-hour runtime soak testing remain pending, FF Launcher v0.1.0 is classified honestly as **RELEASE CANDIDATE** rather than **PRODUCTION READY**.
