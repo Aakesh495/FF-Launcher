@@ -5,119 +5,105 @@
 
 ---
 
-## A. Project Overview
+## 1. Project Architecture & Version
 
 - **Product Name:** FF Launcher (`com.fflauncher.desktop`)
-- **Current Version:** `0.1.0` (Phase 09 Pre-Release Candidate `0.1.0-rc`)
-- **Architecture:** Tauri 2 + React 19 + TypeScript 5 + Tailwind CSS 4 + Rust 12-crate backend + Tokio + SQLite (`rusqlite` bundled WAL) + Bun + pure 64-bit AOSP 14 (`sdk_phone64_x86_64`) + QEMU / Android Emulator (`emulator.exe` v37.4.3.0) + Windows Hypervisor Platform (WHPX) + hardware `gfxstream` + ADB
-- **Git Branch:** `main`
-- **Latest Pre-Report Commit:** `48771cf` (prior Phase 09 commits: `d3eb94d`, `0380002`, `15175d9`, `b11756d`; all Phase 00–08 history preserved)
+- **Version:** `0.1.0` (`v0.1.0-rc` Pre-Release Candidate)
+- **Architecture:** Tauri 2 desktop shell + React 19 + TypeScript 5 + Tailwind CSS 4 + 12-crate Rust backend (`ff-core`, `ff-runtime-api`, `ff-diagnostics`, `ff-database`, `ff-vm-manager`, `ff-android-manager`, `ff-store`, `ff-apk-manager`, `ff-downloads`, `ff-performance`, `ff-accounts`, `ff-launcher-desktop`) + Tokio + SQLite (`rusqlite` bundled WAL) + Bun + pure 64-bit AOSP 14 (`sdk_phone64_x86_64`) + QEMU / Android Emulator (`emulator.exe` v37.4.3.0) + Windows Hypervisor Platform (WHPX) + hardware `gfxstream` + ADB.
 
 ---
 
-## B. GitHub Publication & Security Audit Status
+## 2. Public GitHub Repository, Commit & Release Tag
 
 | Field | Verified State |
 |---|---|
-| **Repository Name** | `FF-Launcher` (`Aakesh495/FF-Launcher`) |
-| **Visibility** | **PUBLIC** (verified via unauthenticated `https://api.github.com/repos/Aakesh495/FF-Launcher` -> `private: false`) |
-| **Repository URL** | https://github.com/Aakesh495/FF-Launcher |
-| **Default Branch** | `main` |
-| **Release Tag Published** | `v0.1.0-rc` (pointing to commit `48771cf0451da5a933b6d2b64bd659ce80b393ab`) |
-| **GitHub Release URL** | https://github.com/Aakesh495/FF-Launcher/releases/tag/v0.1.0-rc (`FF Launcher — Phase 09 RC`, `isDraft: false`, `isPrerelease: true`; uploaded `FF.Launcher_0.1.0_x64_en-US.msi`, `FF.Launcher_0.1.0_x64-setup.exe`, and `SHA256SUMS.txt`) |
-| **Licensing Status** | **Confirmed — Source-Available / All Rights Reserved** (owner-confirmed [LICENSE](./LICENSE); no open-source redistribution grant; workspace `Cargo.toml` package metadata retained alongside [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)) |
-| **Git History Secret Audit** | **PASSED (`0` Secrets Found)** — scanned all historical blobs via `git rev-list --all` regex check (`0` hits) + `git rev-list --objects --all` size audit (largest blob: `Cargo.lock` `116,157` B; zero SQLite `.sqlite`/`.wal`/`.shm`, zero `.qcow2`/`.img`/`.iso`, zero `.pem`/`.pfx`/`.key`, zero `.env` secrets) and verified `0` excluded files on `origin/main` |
-| **Excluded File Categories (Verified via `.gitignore`)** | `*.db`, `*.sqlite*`, `*-wal`, `*-shm`, `logs/`, `target/`, `node_modules/`, `apps/desktop/dist/`, `*.qcow2`, `*.img`, `*.iso`, `*.apk` (except safe `tests/fixtures/*.apk`), `*.apks`, `*.xapk` (except `tests/fixtures/*.xapk`), `*.obb`, `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.crt`, `*.dmp`, `backups/`, `release/` |
-| **Private Off-Git Backups Created & Verified** | `D:\Aakesh\Backups\FFLauncher-pre-phase09-2026-12-12\` (`84` files, `6,644,657,413` bytes = ~`6.19 GiB` covering `%LOCALAPPDATA%\FFLauncher\data\*` incl. `-wal`/`-shm` and `runtimes\android-14-x86_64\*`; launcher/VM stopped during backup) |
+| **Public Repository URL** | https://github.com/Aakesh495/FF-Launcher |
+| **Visibility** | **PUBLIC** (verified unauthenticated via GitHub REST API -> `private: false`) |
+| **Default Branch & History** | `main` (all Phase 00–09 commits preserved cleanly) |
+| **Release Tag & URL** | `v0.1.0-rc` — https://github.com/Aakesh495/FF-Launcher/releases/tag/v0.1.0-rc (`FF Launcher — Phase 09 RC`, `isPrerelease: true`) |
+| **Licensing Status** | **Source-Available / All Rights Reserved** ([LICENSE](./LICENSE)); all 12 crate `Cargo.toml` manifests reconciled via `license-file = "LICENSE"` (`license = null` in `cargo metadata`); third-party components documented in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md). |
 
 ---
 
-## C. Phase 09 QA Results
+## 3. Security Audit & Backups
 
-### 1. Seven Live Integration Suites (`apps/desktop/src-tauri/tests/`)
+- **Git History Secret Scan (`git rev-list --all`):** **PASSED** (`0` secrets, tokens, private keys, `.env` secrets, `.sqlite`/`.wal`/`.shm`, `.qcow2`/`.img`/`.iso`, or signing certificates found; largest historical blob: `Cargo.lock` `116,157` B).
+- **Remote Tree Check (`origin/main`):** `0` excluded database, runtime image, backup, or build artifacts published.
+- **Private Off-Git Backups Verified:** `D:\Aakesh\Backups\FFLauncher-pre-phase09-2026-12-12\` (`84` files, `6,644,657,413` B covering `ff_launcher.sqlite` + `-wal`/`-shm` and `runtimes\android-14-x86_64`).
+- **Tauri Capabilities & Security Posture:** Strict CSP, `core:default` minimal capabilities, parameterized SQLite bindings, argument-array `Command::new`, Windows DPAPI optional token protection, streaming Zip/Zip64 + traversal/signature/SHA-256 guards, and mandatory 2-step user confirmation before APK install preserved.
 
-All 7 `#[ignore]` integration suites executed individually and **PASSED** on Windows 11 x64 (`AMD Ryzen 7 5825U`, 16 GB RAM, AMD Radeon Graphics, WHPX enabled):
+---
 
-| Suite | Command (`cargo.exe test -p ff-launcher-desktop --test ... --offline -- --ignored --nocapture`) | Result & Timing | Observed Output Highlights |
+## 4. Seven Live Integration Suites (`apps/desktop/src-tauri/tests/`)
+
+| Suite | Command | Result & Duration | Observed Highlights |
 |---|---|---|---|
-| **Phase 01 Runtime** | `phase01_runtime_e2e` | **Passed** (`116.19 s`) | Cycle 1 boot `23.95 s`, `AMD Radeon OpenGL ES 3.1`, sustained `pid=Some(2058)`; Cycle 2 `27.37 s` persisted; Cycle 3 crash sim + Recovery Cycle 4 `31.16 s`, uninstall ok |
-| **Phase 02 Display** | `phase02_display_fullscreen` | **Passed** (`30.42 s`) | Booted Qt window + verified Win32 focus & borderless fullscreen toggle |
-| **Phase 03 Store** | `phase03_store_download` | **Passed** (`11.88 s`) | Live F-Droid HTTPS download `12,774,751` B, `56` events, SHA-256 verified, ABIs `["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]` |
-| **Phase 04 Split/XAPK** | `phase04_split_bundle` | **Passed** (`35.77 s`) | Split `.xapk` + OBB install `pid=Some(2067)`, `arm_block=true` |
-| **Phase 05 Controls** | `phase05_controls_e2e` | **Passed** (`31.58 s`) | Persistent `TCP_NODELAY` QMP `key_us=5373`, `tap_us=6235`, `wm=1600x900@280dpi`, `fullscreen_toggle=ok` |
-| **Phase 06 My Games** | `phase06_my_games_e2e` | **Passed** (`37.71 s`) | `batched_sync_ms=1609`, `running_pid=Some(2069)`, `uninstall_sync=ok` |
-| **Phase 07 Performance** | `phase07_performance_e2e` | **Passed** (`34.32 s`) | 4 profiles verified (`Potato`, `Balanced`, `Performance`, clamped `Custom` `8vCPU/7855MB/90fps`), `telemetry_probe_ms=224.92`, host `53.3%` CPU / `12892/15711 MB` RAM, runner `9.7 MB`, VM `PID 14640` `30.1%` CPU / `2552.0 MB` WS / `4376.6 MB` Commit |
-
-### 2. Android End-to-End Lifecycle Coverage
-- **Verified across live suites (`phase01`, `phase03`, `phase04`, `phase06`):** HTTPS store package fetch + SHA-256 digest + streaming APK inspection (`phase03_store_download`, `11.88 s`), pure 64-bit AOSP 14 WHPX boot + QMP + ADB `device` -> install (`pm` / split-install + OBB) -> sustained app launch (`pid=2058`/`2067`/`2069`) -> `force-stop` -> uninstall -> PM re-sync confirmation -> clean `sync` + `reboot -p` shutdown (`phase01`, `phase04`, `phase06`), leaving zero stray `qemu-system-x86_64` or `emulator` processes.
-- **Note on Free Fire (`com.dts.freefireth` / `com.dts.freefiremax`):** Verified blocked on pure `x86_64` AOSP (`ro.dalvik.vm.native.bridge=0`, zero GMS); no code injection or anti-cheat/DRM bypass implemented.
-
-### 3. Installer & Windows Security Verification (`qa_phase09.ps1`)
-- **NSIS Clean Silent Install -> Installed Launch -> Clean Uninstall (`D:\Aakesh\TempTest\NSIS_RC`):**
-  - Install (`/S /D=...`): **Exit code `0`**, `ff-launcher-desktop.exe` and `uninstall.exe` created cleanly.
-  - Installed Binary Launch: Visible `FF Launcher` HWND opened in `759.1 ms`, WebView2 tree WS `386.77 MB`, closed gracefully (`WM_CLOSE` exit `0`).
-  - Uninstall (`/S`): **Exit code `0`**, test directory removed (`DIR_REMAINING=False`).
-  - User SQLite DB Preservation: Verified `DB_SHA256_BEFORE == DB_SHA256_AFTER == 1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`.
-- **MSI Integrity & Administrative Extraction (`msiexec /a`):**
-  - Exit code **`0`**, extracted `ff-launcher-desktop.exe` verified (`EXTRACTED_EXE_COUNT=1`). Full PerMachine `msiexec /i` interactive install was skipped non-elevated to avoid modifying HKLM / requiring UAC elevation.
-- **Authenticode Code Signing:**
-  - `Get-AuthenticodeSignature` status: **`NotSigned`** across `.exe`, `.msi`, and `-setup.exe`. No fake publisher or certificate claims added.
-
-### 4. Accessibility, Stability & Performance Summary
-- **UI & WCAG 2.2 AA Polish Applied:** Removed `Ph X` / `Phase 10` internal labels (`Sidebar.tsx`, `AccountView.tsx`), removed raw backticks across all JSX strings, added live loading & error surfacing to `StoreView` and `DashboardView`, wired `RuntimeView` preset selection to persistent SQLite settings, preserved mobile drawer focus restoration, `<label htmlFor>`, `aria-live`/`role="alert"`, Arrow-key pin nudging, and `0` remaining `text-zinc-500`/`text-zinc-600` low-contrast classes.
-- **Stability & Leak Check:** Zero orphaned desktop, `emulator`, or `qemu-system-x86_64` processes (`STRAY_PROCS=NONE`) after cold/warm/NSIS/7-suite runs; SQLite DB hash unchanged across installer tests.
-- **Performance Benchmarks (vs Phase 00 Baseline):**
-  - Cold window open (`FF Launcher` HWND): **`150.7 ms`** (main WS `42.62 MB`, Commit `10.20 MB`, 7-proc WebView2 tree WS `374.95 MB`, exit `0`).
-  - Warm window open: **`63.1 ms`** (main WS `42.68 MB`, 7-proc WebView2 tree WS `379.23 MB`, exit `0`).
-  - WHPX cold boot: `23.95 s`; persistent QMP input: `5.37–6.24 ms`; Win32 live telemetry probe: `224.92 ms`.
+| `phase01_runtime_e2e` | `cargo.exe test -p ff-launcher-desktop --test phase01_runtime_e2e --offline -- --ignored --nocapture` | **PASS** (`116.19 s`, re-run `125.62 s`) | Pure 64-bit AOSP 14 WHPX + `AMD Radeon OpenGL ES 3.1`, sustained APK launch (`pid=2058` / `2009`), restart persistence, crash recovery, uninstall |
+| `phase02_display_fullscreen` | `... --test phase02_display_fullscreen ...` | **PASS** (`30.42 s`) | Qt display focus & borderless fullscreen toggle |
+| `phase03_store_download` | `... --test phase03_store_download ...` | **PASS** (`11.88 s`, re-run `9.58 s`) | Live F-Droid HTTPS `12,774,751` B, SHA-256 verified, ABIs verified |
+| `phase04_split_bundle` | `... --test phase04_split_bundle ...` | **PASS** (`35.77 s`) | `.xapk` split bundle + OBB deploy (`pid=2067`), honest `arm_block=true` |
+| `phase05_controls_e2e` | `... --test phase05_controls_e2e ...` | **PASS** (`31.58 s`) | Persistent QMP `key_us=5373`, `tap_us=6235`, `1600x900@280dpi`, fullscreen |
+| `phase06_my_games_e2e` | `... --test phase06_my_games_e2e ...` | **PASS** (`37.71 s`) | `batched_sync_ms=1609`, `running_pid=Some(2069)`, `uninstall_sync=ok` |
+| `phase07_performance_e2e` | `... --test phase07_performance_e2e ...` | **PASS** (`34.32 s`, re-run `36.23 s`) | 4 profiles + `8vCPU/7855MB/90fps` clamping, `telemetry_probe_ms=224.92–252.60`, live VM WS/commit |
 
 ---
 
-## D. Build & Regression Verification Results (Final Pass)
+## 5. Android End-to-End Lifecycle & Installers
 
-| Command | Exit Code | Result | Notes |
+- **Android E2E Workflow:** Verified WHPX boot, QMP, ADB `device`, HTTPS Store fetch, SHA-256 check, streaming APK/XAPK/OBB inspection, installation, launch, force-stop, uninstall, and clean `reboot -p` shutdown across `phase01`/`03`/`04`/`06` (`0` lingering `qemu-system-x86_64*` or `emulator*` processes after completion).
+- **NSIS Clean Silent Install / Launch / Uninstall (`D:\Aakesh\TempTest\NSIS_RC`):** **PASS** — install `/S` (`exit 0`), installed launch (`641.2 ms` to visible `FF Launcher` HWND, WS `42.41 MB`, Tree WS `400.34 MB`, `exit 0`), uninstall `/S` (`exit 0`, `DIR_REMAINING=False`), user SQLite DB SHA-256 unchanged (`1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`).
+- **MSI Verification (`FF Launcher_0.1.0_x64_en-US.msi`):** Non-elevated `msiexec /a` extraction & integrity check **PASS** (`exit 0`, `EXTRACTED_EXE_COUNT=1`).
+- **Elevated PerMachine MSI Install / Upgrade / Uninstall:** **BLOCKED / PENDING** (`IS_ADMIN=False`; `main.wxs` sets `InstallScope="perMachine"` into `ProgramFiles64Folder\FF Launcher` requiring Administrator UAC elevation or a disposable VM — see [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+
+---
+
+## 6. Accessibility, 200% DPI, Stability Soak & Authenticode
+
+- **Accessibility & UIA Verification:**
+  - Automated live Windows UI Automation inspection (`System.Windows.Automation`) on running `ff-launcher-desktop.exe`: **PASS** (`199` UIA nodes, `17` visible buttons, `0` unnamed buttons). Code-level WCAG 2.2 AA fixes (`skip link`, drawer focus restore, `<label htmlFor>`, `aria-live` / `role="alert"`, Arrow-key pin nudging, `0` low-contrast `zinc-500/600` classes) verified.
+  - **Windows Narrator / NVDA Live Traversal:** **PENDING** (manual auditory screen-reader walk-through required; runbook documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+- **200% DPI Verification:**
+  - Fixed `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`) so header pills wrap cleanly at `512–640 CSS px` viewports.
+  - **Physical 200% OS DPI Display Scaling Check:** **PENDING** (live OS scaling visual/screenshot check pending in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+- **Stability & Soak Test (`soak_phase09.ps1`):**
+  - **Short-Duration Multi-Cycle Automated Soak (`231.53 s` = `3m 51s`):** **PASS** — `10` consecutive desktop open/close cycles including `2` active-startup rapid closes (`open 432.4–2092.2 ms`, desktop WS steady at `36.97–41.95 MB`, zero leaks, `exit 0`), Store/Downloader/APK/DB crate tests (`17` passed), `phase01` (4 VM boot/crash cycles), `phase03`, `phase07`, `db_preserved=True`, zero leftover VM processes after exit.
+  - **Extended Multi-Hour Soak (`>= 2h`):** **PENDING** (host/session time boundary; never fabricated).
+- **Authenticode Code Signing Status:** **`NotSigned`** (`PENDING`) — `0` code-signing certificates in `CurrentUser\My` / `LocalMachine\My`, `signtool.exe` not installed, zero fake publisher identities or private keys in repo. Signing procedure documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md).
+
+---
+
+## 7. Android Provisioning & Free Fire Compatibility Limitations
+
+- **Runtime Provisioning Scope (`DOCUMENTED LIMITATION`):** Desktop installers ship the launcher UI & Rust engine only (`README.md`, `COMPATIBILITY_MATRIX.md`, `THIRD-PARTY-NOTICES.md`, `RELEASE_NOTES.md`). Users must separately enable WHPX and provision `emulator.exe`, `adb.exe`, and pure 64-bit AOSP 14 (`x86_64`) system images under `%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64` with SHA-256 verification.
+- **Free Fire & Free Fire MAX (`DOCUMENTED LIMITATION`):**
+  - *Unsupported architecture:* `armeabi-v7a`/`arm64-v8a` only vs `x86_64`-only guest runtime.
+  - *Missing dependencies:* `ro.dalvik.vm.native.bridge=0` (no proprietary ARM bridge) and zero GMS / Play Integrity.
+  - *Confirmed guardrail:* Incompatible ARM bundles are rejected upfront by inspection.
+  - *Untested compatibility:* Actual runtime execution is untested without authorized ARM translation & GMS; no anti-cheat, DRM, or licensing bypass is implemented.
+
+---
+
+## 8. Build Verification & Release Artifacts (Final Pass)
+
+| Check / Build Command | Exit Code | Result | Observed Details |
 |---|---|---|---|
-| `bun run typecheck` | `0` | **Passed** | `tsc -b --noEmit` |
-| `bun run build` | `0` | **Passed** | `3.53 s`; `1612` modules transformed (`StoreView` `17.68 kB`, `PerformanceView` `16.10 kB`, `ControlsView` `21.35 kB`, `RuntimeView` `6.23 kB`) |
-| `cargo fmt --all -- --check` | `0` | **Passed** | Zero formatting diffs |
-| `cargo clippy --workspace --all-targets --offline` | `0` | **Passed** | `0` warnings across all 12 crates & tests |
-| `cargo test --workspace --offline` | `0` | **Passed** | `48` unit tests passed (`0` failed); `7` live-VM/HTTPS `#[ignore]` suites verified separately above |
-| `bun run tauri:build` | `0` | **Passed** | `46.10 s` release compile; generated `.exe`, `.msi`, and `-setup.exe` installers |
+| `bun run typecheck` | `0` | **PASS** | `tsc -b --noEmit` |
+| `bun run build` | `0` | **PASS** | `3.60 s`, `1612` modules transformed (`StoreView` `17.68 kB`, `PerformanceView` `16.10 kB`, `ControlsView` `21.35 kB`, `RuntimeView` `6.23 kB`) |
+| `cargo fmt --all -- --check` | `0` | **PASS** | Zero diffs |
+| `cargo clippy --workspace --all-targets --offline` | `0` | **PASS** | `0` warnings across all 12 crates & test targets |
+| `cargo test --workspace --offline` | `0` | **PASS** | `48` unit tests passed (`0` failed); `7` `#[ignore]` live suites executed separately |
+| `bun run tauri:build` | `0` | **PASS** | `41.82 s` release compile; produced `.exe`, `.msi`, and `-setup.exe` |
+| Cold / Warm Release Desktop Open | `0` | **PASS** | Cold `187 ms` (`42.39 MB` main / `390.49 MB` tree WS); Warm `76.8 ms` (`42.62 MB` main / `392.07 MB` tree WS) |
 
----
-
-## E. Release Artifacts (`release/v0.1.0-rc/`)
-
-| Artifact | Size | SHA-256 | Signed Status |
+| Release Artifact (`release/v0.1.0-rc/`) | Size | SHA-256 | Signed |
 |---|---|---|---|
-| `FF Launcher_0.1.0_x64_en-US.msi` | `9,027,584` B (`8.61 MiB`) | `9118ac1c7f58eca5a022855368019fcaac42d8735ab39e52ea05e53d8fa26dd4` | `NotSigned` |
-| `FF Launcher_0.1.0_x64-setup.exe` | `6,147,444` B (`5.86 MiB`) | `c0bb29c38ba1ce011ce013b4315889de4b759a3a7afc3f67db1c82fb317961dc` | `NotSigned` |
-| `ff-launcher-desktop.exe` (`target/release/`) | `29,904,295` B (`28.52 MiB`) | `d5d4acd7a73ccc41125aa07024a29aa84d7b3f56f5bf3d02b8ab6867a907905f` | `NotSigned` |
-| `SHA256SUMS.txt` & `RELEASE_NOTES.md` | — | Present in `release/v0.1.0-rc/` | Local RC Staging |
-
-*Note:* Installers package the **FF Launcher desktop application only** (`README.md` documents separate Android Emulator + pure-64 AOSP 14 image provisioning).
+| `FF Launcher_0.1.0_x64_en-US.msi` | `9,027,584` B (`8.61 MiB`) | `30fbaa6a3b8becc554ecdfeeedec8beee8e64df4333ace494cb511e8b48c2587` | `NotSigned` |
+| `FF Launcher_0.1.0_x64-setup.exe` | `6,147,826` B (`5.86 MiB`) | `12250329eb3e5625ec6f1ea1f6110d0daa51856bdada513b4b8515011700632a` | `NotSigned` |
+| `ff-launcher-desktop.exe` (`target/release/`) | `29,904,125` B (`28.52 MiB`) | `ddecd2596f34e25ffb174720ca771b36dd6f96f9d843c03b639e2d6c2ff84fd6` | `NotSigned` |
 
 ---
 
-## F. Known Limitations
+## 9. Outstanding Issues & Final Classification
 
-1. **No Standalone Runtime Bundle in Installer:** End users on clean Windows PCs must provision WHPX, `emulator.exe` + `adb.exe`, and pure 64-bit AOSP 14 system images (`%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64`) separately per `README.md`.
-2. **Unsigned Binaries:** No Windows Authenticode certificate is attached (`NotSigned`); SmartScreen will prompt unless code-signed.
-3. **Free Fire & Free Fire MAX (`com.dts.freefireth` / `com.dts.freefiremax`):** Blocked on pure `x86_64` AOSP without licensed GMS and authorized ARM64 translation.
-4. **Hardware Telemetry Boundaries:** Non-admin hosts report CPU die temp and GPU%/VRAM honestly as `Unavailable`.
-
----
-
-## G. Pending Manual Tests
-
-1. **Manual Screen-Reader & Zoom QA:** Live Windows Narrator / NVDA traversal and `200%` DPI display scaling layout verification inside the running WebView2 window.
-2. **Interactive Clean-VM PerMachine MSI Install & Multi-Hour Soak:** Full elevated `msiexec /i` install/upgrade/uninstall on a disposable VM plus extended multi-hour runtime soak test.
-3. **Authenticode Code Signing:** Signing `.exe`, `.msi`, and `-setup.exe` with an official certificate before wide public distribution.
-
----
-
-## H. Final Readiness Classification
-
-**Classification:** **RELEASE CANDIDATE**
-
-All technical Phase 09 QA gates—full Git history secret audit, private DB/runtime backups, owner-confirmed [LICENSE](./LICENSE), public GitHub publication (`https://github.com/Aakesh495/FF-Launcher`), `v0.1.0-rc` GitHub pre-release upload, UI polish, documentation (`README.md`, `CHANGELOG.md`, `THIRD-PARTY-NOTICES.md`), all 7 live integration suites, clean NSIS install/launch/uninstall, MSI integrity check, cold/warm desktop benchmarks, zero-warning Clippy/rustfmt, and release installer generation—passed cleanly. Because manual Narrator/200%-zoom verification, Authenticode code signing, elevated PerMachine MSI install, and multi-hour runtime soak testing remain pending, FF Launcher v0.1.0 is classified honestly as **RELEASE CANDIDATE** rather than **PRODUCTION READY**.
+- **Outstanding Manual / External Items (Tracked in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)):** Live Windows Narrator/NVDA walkthrough, 200% OS DPI screenshot check, elevated PerMachine MSI install/upgrade/uninstall test, multi-hour soak (`>= 2h`), and Authenticode certificate signing.
+- **Final Readiness Classification:** **RELEASE CANDIDATE** — Core automated QA, all 7 live WHPX/HTTPS integration suites, clean NSIS install/uninstall, `231.53 s` soak stability, proprietary licensing reconciliation, security audit, and RC installer generation passed with verified evidence, while manual assistive-tech, 200% DPI, elevated MSI, multi-hour soak, and code-signing checks remain pending as non-blocking pre-release gates.

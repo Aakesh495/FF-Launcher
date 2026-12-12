@@ -2,9 +2,9 @@
 
 A Windows 11 x64 Android gaming launcher built from scratch with **Tauri 2**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **Rust**, **SQLite**, and a hardware-accelerated **Android AOSP + QEMU + WHPX** runtime.
 
-> **Current Status:** Phase 09 Release Candidate (Phases 00–09 QA verified).
+> **Current Status:** Phase 09 Release Candidate (`v0.1.0-rc`, pre-release — Phases 00–09 core QA verified; manual Narrator/200%-DPI/elevated-MSI/multi-hour-soak/code-signing pending per [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
 > See [PROJECT_STATUS.md](./PROJECT_STATUS.md), [CHANGELOG.md](./CHANGELOG.md), and [PHASE-09-FINAL-REPORT.md](./PHASE-09-FINAL-REPORT.md).
-> **Licensing:** **Source-Available / All Rights Reserved** (see [LICENSE](./LICENSE)). No open-source reuse or redistribution grant is provided; workspace manifests retain their existing `Cargo.toml` metadata alongside [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
+> **Licensing:** **Source-Available / All Rights Reserved** (see [LICENSE](./LICENSE)). No open-source license or reuse grant is provided. All Rust workspace manifests (`Cargo.toml` and `crates/*/Cargo.toml`) reference root `LICENSE` via `license-file`, alongside third-party attributions in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
 
 ---
 
@@ -92,7 +92,12 @@ bun run tauri:build
 
 ## Known Limitations & Compatibility Boundaries
 
-- **Free Fire (`com.dts.freefireth`) & Free Fire MAX (`com.dts.freefiremax`):** Both are ARM64 commercial titles with anti-cheat/GMS dependencies. The current pure 64-bit AOSP `x86_64` runtime contains **zero ARM binary translation (`ro.dalvik.vm.native.bridge=0`)** and **no licensed Google Mobile Services (`GMS`)**. Attempting to install ARM-only packages without authorized translation/GMS is honestly blocked and reported in UI/inspection logs. FF Launcher never injects code or bypasses game protections.
+- **Free Fire (`com.dts.freefireth`) & Free Fire MAX (`com.dts.freefiremax`):** Compatibility is **not established** on the current runtime configuration:
+  - **Unsupported Architecture:** Current AOSP 14 guest exposes `x86_64` ABI only, whereas Free Fire packages distribute ARM (`armeabi-v7a` / `arm64-v8a`) native libraries.
+  - **Missing Dependencies:** Pure AOSP `sdk_phone64_x86_64` reports `ro.dalvik.vm.native.bridge=0` (no proprietary ARM translation) and includes zero Google Mobile Services (`GMS`) or Play Integrity.
+  - **Untested Compatibility:** Actual in-game stability/input behavior inside FF Runtime is untested due to the missing ABI/GMS prerequisites; FF Launcher never injects code or bypasses anti-cheat, DRM, or Google licensing.
+  - **Confirmed APK Guardrail:** Inspecting or staging ARM-only bundles honestly blocks incompatible installation with clear warnings.
+- **Authenticode Code Signing:** Phase 09 RC executables and installers are currently **`NotSigned`** (zero signing certificate attached); Windows SmartScreen may warn until signed with a legitimate certificate per [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md).
 - **Sensor Availability:** Standard non-admin Windows hosts do not reliably expose CPU die temperature or per-process GPU%/VRAM utilization without elevated or vendor-specific drivers; FF Launcher reports these values honestly as **Unavailable**.
 - **Hardware Graphics Portability:** Hardware `gfxstream` requires WHPX and host GPU Vulkan/OpenGL ES translation support; unsupported drivers fail explicitly rather than silently switching to software CPU emulation.
 

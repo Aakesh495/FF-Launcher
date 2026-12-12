@@ -5,6 +5,9 @@ All notable changes to **FF Launcher** are documented in this file based on veri
 ## [0.1.0-rc] — Phase 09 Release Candidate (2026-12-12)
 
 ### Changed & Polished
+- Reconciled root [Cargo.toml](./Cargo.toml) and all 12 crate manifests from provisional `MIT OR Apache-2.0` to `license-file = "LICENSE"` matching the confirmed **Source-Available / All Rights Reserved** [LICENSE](./LICENSE).
+- Fixed narrow/200%-DPI wrapping in `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`) and verified live Win32/WebView2 UI Automation exposure (`199` UIA nodes, `17` visible buttons, `0` unnamed buttons).
+- Added [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md) tracking manual Narrator/NVDA, 200% DPI, elevated PerMachine MSI, multi-hour soak, Authenticode signing, runtime provisioning, and Free Fire limitations.
 - Polished production UI across `Sidebar`, `StoreView`, `DashboardView`, `RuntimeView`, `AccountView`, `SettingsView`, `DownloadsView`, `LibraryView`, and `PerformanceView`: removed internal phase labels (`Ph X`, `Phase 10`) and raw markdown backticks, added live catalogue/library loading indicators and error surfacing, and wired `RuntimeView` preset selection to persistent SQLite settings.
 - Hardened `.gitignore` exclusions for `.sqlite-shm`, `.sqlite-wal`, `.apks`, `.xapk`, `.obb`, `.iso`, `.pem`/`.pfx`/`.key` certificates, crash dumps, `backups/`, and `release/` directories while preserving verified safe fixtures under `tests/fixtures/`.
 - Added release documentation ([README.md](./README.md), [CHANGELOG.md](./CHANGELOG.md), [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)) and documented runtime setup + compatibility boundaries.
