@@ -37,6 +37,24 @@
 | `apps/desktop/src/index.css` | Global `:focus-visible` outline and `@media (prefers-reduced-motion: reduce)` + `[data-reduce-motion="true"]` implemented in Phase 02. | **Fixed (Phase 02)** |
 | `apps/desktop/src/App.tsx` | Skip-to-content link, `<main id="main-content" tabIndex={-1}>`, `aria-expanded`, dialog modal, and `Escape` handler implemented in Phase 02. | **Fixed (Phase 02)** |
 | `apps/desktop/src/components/Sidebar.tsx` | Active nav button sets `aria-current="page"`, icons `aria-hidden="true"`, labels upgraded to `text-zinc-400`. | **Fixed (Phase 02)** |
-| `apps/desktop/src/views/StoreView.tsx`, `LibraryView.tsx` | `StoreView.tsx` category/featured/selection pills now expose `aria-pressed` & contrast-upgraded `text-zinc-300`/`400` labels; `LibraryView.tsx` filter pills pending Phase 06. | **Fixed (`StoreView` Phase 03) / Pending (`LibraryView` Phase 06)** |
-| `apps/desktop/src/views/SettingsView.tsx` | `<label>` wraps `<input>` and `<select>` well, but save confirmation lacks `aria-live="polite"`. | Phase 08 |
+| `apps/desktop/src/views/StoreView.tsx`, `LibraryView.tsx` | `StoreView.tsx` category/featured/selection pills now expose `aria-pressed` & contrast-upgraded `text-zinc-300`/`400` labels; `LibraryView.tsx` filters & confirmation states verified. | **Fixed (`StoreView` Phase 03 / `LibraryView` Phase 06)** |
+| `apps/desktop/src/views/SettingsView.tsx` | Save confirmation upgraded with `aria-live="polite"` / `role="alert"` and decorative icons marked `aria-hidden="true"`. | **Fixed (Phase 08)** |
 | `apps/desktop/src/views/DownloadsView.tsx` | Form error & queue alerts use `role="alert"`, download queue uses `role="progressbar"`, and `<dt>` labels upgraded to `text-zinc-400`. | **Fixed (Phase 03)** |
+
+---
+
+## 3. Phase 08 Screen-by-Screen WCAG 2.2 AA Audit Matrix (2026-12-12)
+
+> **Honesty Boundary:** Automated/static checks (TypeScript strict compile, Tailwind contrast class grep, JSX ARIA/semantic inspection) do not prove visual or assistive-technology runtime compliance. Live Windows Narrator/NVDA announcement order and `200%` DPI zoom layout reflow require manual desktop session testing in Phase 09.
+
+| Screen / Shell | Static/Code Verification | Phase 08 Fixes Applied | Manual Verification Status |
+|---|---|---|---|
+| **App Shell & Sidebar** ([App.tsx](../../apps/desktop/src/App.tsx), [Sidebar.tsx](../../apps/desktop/src/components/Sidebar.tsx)) | Skip link, `<main id="main-content">`, `aria-current="page"`, `Escape` close, global `:focus-visible`, reduced motion | Added `openDrawerBtnRef` / `closeDrawerBtnRef` focus restore on mobile drawer open/close | **Manual Narrator / Tab-order pending (Phase 09)** |
+| **Dashboard** ([DashboardView.tsx](../../apps/desktop/src/views/DashboardView.tsx), [RuntimeControlCenter.tsx](../../apps/desktop/src/components/RuntimeControlCenter.tsx)) | `progressbar` ARIA values, `aria-live` boot status, `role="alert"` errors, non-color `StatusPill` icons | Updated stale Phase 02 copy, marked decorative icons/blurs `aria-hidden="true"` | **Manual screen-reader / zoom pending (Phase 09)** |
+| **FF Store** ([StoreView.tsx](../../apps/desktop/src/views/StoreView.tsx)) | `aria-label` search, `aria-pressed` filters, `progressbar` download, 2-step install confirm | Contrast scan passed (`0` `zinc-500/600` classes) | **Manual screen-reader pending (Phase 09)** |
+| **My Games** ([LibraryView.tsx](../../apps/desktop/src/views/LibraryView.tsx)) | `aria-pressed` filter pills, named `Stop`/`Uninstall` buttons, `role="alert"` / `aria-live` | Verified clean semantic actions & contrast | **Manual screen-reader pending (Phase 09)** |
+| **Downloads** ([DownloadsView.tsx](../../apps/desktop/src/views/DownloadsView.tsx)) | Named inspect input, `progressbar`, `role="alert"` warnings, 2-step confirmation | Verified clean semantic controls & contrast | **Manual screen-reader pending (Phase 09)** |
+| **Controls** ([ControlsView.tsx](../../apps/desktop/src/views/ControlsView.tsx)) | Keyboard key capture (`Esc` cancel), button labels, live resolution/FPS inputs | Upgraded `placeholder:text-zinc-500` -> `zinc-400`, added Arrow-key canvas pin nudging + `onFocusCapture` selection | **Manual keyboard-only playtest pending (Phase 09)** |
+| **FF Runtime** ([RuntimeView.tsx](../../apps/desktop/src/views/RuntimeView.tsx)) | Semantic `<dl>` descriptors, `StatusPill` icons, `RuntimeControlCenter` wiring | Verified `aria-hidden` icons across cards | **Manual screen-reader pending (Phase 09)** |
+| **Performance Center** ([PerformanceView.tsx](../../apps/desktop/src/views/PerformanceView.tsx), [ProfileSelector.tsx](../../apps/desktop/src/components/ProfileSelector.tsx)) | `aria-pressed` profile & cadence groups, labeled custom inputs, honest `"Unavailable"` badges | Added `aria-live="polite"` / `role="alert"` save banner + `aria-hidden="true"` on icons | **Manual screen-reader & zoom pending (Phase 09)** |
+| **Settings & Account** ([SettingsView.tsx](../../apps/desktop/src/views/SettingsView.tsx), [AccountView.tsx](../../apps/desktop/src/views/AccountView.tsx)) | Wrapped `<label>` controls in Settings | Added `<label htmlFor>` to Account input, `aria-live` status banners, `text-zinc-400` disabled contrast, `aria-hidden` icons | **Manual screen-reader pending (Phase 09)** |

@@ -77,8 +77,8 @@ Progression strictly obeys dependency gates: a dependent phase cannot begin unti
 | **05** | **Gaming Controls** | SQLite-persisted game-specific keyboard/mouse mappings, fullscreen/DPI/FPS settings, low-latency input dispatch | **Completed (2026-12-11 — Verified via `phase05_live_qmp_input_display_and_fullscreen_e2e`, QMP `6.0–6.2 ms`)** |
 | **06** | **My Games** | Real guest package manager synchronization (`pm list packages`), Launch/Update/Uninstall backed by actual Android state | **Completed (2026-12-11 — Verified via `phase06_live_my_games_pm_sync_play_and_uninstall_e2e`)** |
 | **07** | **Performance Center** | Balanced / Performance / Low Resource / Custom profiles, hardware-clamped VM/graphics/frame-pacing tuning, live Win32 + runtime telemetry | **Completed (2026-12-11 — Verified via `phase07_performance_center_telemetry_and_clamping_e2e`)** |
-| **08** | **Code Quality & Accessibility** | Zero production `expect`/`unwrap`/`panic`, full WCAG 2.2 AA compliance, security review | **Ready Next (Final Audit Across All Modules & Views)** |
-| **09** | **QA & Production Release** | Clean install, long-run soak, security/accessibility tests, before/after benchmarks, signed/verified Windows installer (`MSI`/`NSIS`) | **Gated on Phases 01–08** |
+| **08** | **Code Quality & Accessibility** | Zero production `expect`/`unwrap`/`panic`, full WCAG 2.2 AA compliance, security review | **Completed (2026-12-12 — 0 Clippy Warnings, 13 Async Offloaded IPCs, WCAG Code Audit)** |
+| **09** | **QA & Production Release** | Clean install, long-run soak, security/accessibility tests, before/after benchmarks, signed/verified Windows installer (`MSI`/`NSIS`) | **Ready Next (Pending Phase 08 Approval)** |
 
 ---
 

@@ -81,3 +81,10 @@ Measured via `phase07_performance_center_telemetry_and_clamping_e2e` on host har
 | **Android 14 WHPX VM Process Tree (`PID 24404`)** | `31.0%` CPU, `2,665.1 MB` WS, `4,299.0 MB` Commit | Aggregates `emulator` + `qemu-system-x86_64*` children |
 | **Power & Non-Admin Sensors** | `AC Power (No OS Power-Saver Throttling)` | `cpuTempCelsius = None`, `gpuUsagePercent = None` (reported honestly as `Unavailable`) |
 | **Frontend Lazy Chunk (`PerformanceView`)** | `15.79 kB` (`4.62 kB` gzip) | Zero polling timers instantiated when mode is `Idle` (`Paused`) |
+
+---
+
+## 5. Phase 08 Re-Verification & Async Offload Result (2026-12-12)
+
+- **Main-Thread IPC Offloading (`apps/desktop/src-tauri/src/commands.rs`):** Converted 13 ADB, APK inspection, Win32 telemetry, and shutdown commands (`install_downloaded_apk`, `inspect_apk_file`, `install_local_package`, `upsert_control_profile`, `set_active_control_profile`, `apply_runtime_display_settings`, `sync_and_list_my_games`, `launch_installed_game`, `stop_running_game`, `uninstall_installed_game`, `get_hardware_assessment`, `get_live_telemetry`, `shutdown_runtime`) from synchronous handlers to `async fn` + `tokio::task::spawn_blocking`, keeping zero synchronous subprocess/Win32 stalls on Tauri's main UI event loop.
+- **Re-Verified 4-Profile + Live WHPX Telemetry Run (`phase07_performance_center_telemetry_and_clamping_e2e`):** `41.03 s` total (`38.24 s` inner timer); `Potato`, `Balanced`, `Performance`, and clamped `Custom` (`8 vCPU / 7,855 MB / 90 FPS`) verified; live snapshot `237.04 ms`, Host `62.0%` CPU / `13,158 / 15,711 MB` RAM, Runner WS `9.7 MB`, WHPX VM (`PID 9996`) `32.7%` CPU, `2,528.5 MB` WS, `4,316.7 MB` Commit.
