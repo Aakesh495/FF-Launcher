@@ -247,9 +247,8 @@ export function LibraryView({
               No games in "{filter}" state
             </h2>
             <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-              Download a verified package from FF Store or import a local `.apk`
-              / `.apks` / `.xapk` bundle to install onto the WHPX Android
-              runtime.
+              Download a verified package from FF Store or import a local APK,
+              APKS, or XAPK bundle to install onto the WHPX Android runtime.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2.5">
               <button

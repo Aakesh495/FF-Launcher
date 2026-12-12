@@ -108,11 +108,11 @@ export function AccountView({ snapshot, onSaveDisplayName }: AccountViewProps) {
               <Cloud className="h-4 w-4 text-violet-400" aria-hidden="true" />
               Optional Cloud Sync
             </div>
-            <StatusPill label="Scheduled: Phase 10" tone="violet" />
+            <StatusPill label="Coming Soon" tone="violet" />
           </div>
           <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-            Phase 10 introduces optional authentication for settings backup,
-            library metadata sync, and download history sync.
+            Optional cloud synchronization for launcher settings, library
+            metadata, and download history is planned for a future release.
           </p>
           <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-zinc-800/80 bg-[#0b0d14] p-3 text-xs text-zinc-300">
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
@@ -127,7 +127,7 @@ export function AccountView({ snapshot, onSaveDisplayName }: AccountViewProps) {
             disabled
             className="mt-5 cursor-not-allowed rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-400"
           >
-            Sign In (Optional — Phase 10)
+            Sign In (Not Yet Available)
           </button>
         </Card>
       </div>

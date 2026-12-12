@@ -15,20 +15,20 @@ import type { NavSectionId } from "@shared/contracts/ipc";
 export interface NavItem {
   id: NavSectionId;
   label: string;
-  phaseBadge?: string;
+  badge?: string;
   icon: typeof LayoutDashboard;
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "store", label: "FF Store", phaseBadge: "Ph 3", icon: Store },
-  { id: "library", label: "My Games", phaseBadge: "Ph 6", icon: Gamepad2 },
-  { id: "downloads", label: "Downloads", phaseBadge: "APK", icon: Download },
-  { id: "controls", label: "Controls", phaseBadge: "Ph 5", icon: Keyboard },
-  { id: "runtime", label: "FF Runtime", phaseBadge: "Ph 1", icon: Cpu },
-  { id: "performance", label: "Performance", phaseBadge: "Ph 7", icon: Activity },
-  { id: "settings", label: "Settings", phaseBadge: "Local", icon: Settings },
-  { id: "account", label: "Account", phaseBadge: "Optional", icon: UserCircle2 },
+  { id: "store", label: "FF Store", icon: Store },
+  { id: "library", label: "My Games", icon: Gamepad2 },
+  { id: "downloads", label: "Downloads", badge: "APK", icon: Download },
+  { id: "controls", label: "Controls", icon: Keyboard },
+  { id: "runtime", label: "FF Runtime", icon: Cpu },
+  { id: "performance", label: "Performance", icon: Activity },
+  { id: "settings", label: "Settings", badge: "Local", icon: Settings },
+  { id: "account", label: "Account", badge: "Guest", icon: UserCircle2 },
 ];
 
 interface SidebarProps {
@@ -46,7 +46,7 @@ export function Sidebar({
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-zinc-800/80 bg-[#0b0d14]">
       <div className="flex items-center gap-3 border-b border-zinc-800/80 px-5 py-4">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-violet-500/40 bg-gradient-to-br from-violet-600/30 to-cyan-500/20 text-cyan-300 shadow-sm">
-          <ShieldCheck className="h-5 w-5" />
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
           <div className="text-sm font-semibold tracking-wide text-zinc-100">
@@ -85,9 +85,9 @@ export function Sidebar({
                 />
                 <span className="font-medium">{item.label}</span>
               </span>
-              {item.phaseBadge && (
+              {item.badge && (
                 <span className="rounded bg-zinc-900/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 ring-1 ring-zinc-800">
-                  {item.phaseBadge}
+                  {item.badge}
                 </span>
               )}
             </button>
@@ -99,7 +99,7 @@ export function Sidebar({
         <div className="rounded-lg border border-zinc-800 bg-[#10131d] p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-zinc-200">Guest Mode</span>
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
             No account required. Local-first architecture active.

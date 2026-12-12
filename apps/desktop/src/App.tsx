@@ -228,6 +228,7 @@ export function App() {
           <RuntimeView
             snapshot={snapshot}
             onSessionUpdate={handleSessionUpdate}
+            onSaveSettings={handleSaveSettings}
           />
         );
       case "performance":

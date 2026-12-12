@@ -355,7 +355,7 @@ export function DownloadsView() {
             <div className="mt-6 rounded-xl border border-dashed border-zinc-800 bg-[#0b0d14] p-8 text-center">
               <p className="text-xs leading-relaxed text-zinc-400">
                 No downloads recorded yet. Start any authorized download from FF
-                Store to stream with `.part` Range resume and SHA-256 verification.
+                Store to stream with partial-file Range resume and SHA-256 verification.
               </p>
             </div>
           ) : (

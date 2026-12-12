@@ -22,7 +22,7 @@ export function PreviewNoticeBanner({
       }`}
     >
       {isWarn ? (
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
       ) : (
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" />
       )}

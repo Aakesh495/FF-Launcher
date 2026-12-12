@@ -316,7 +316,7 @@ export function PerformanceView({
                 Live Launcher & Runtime VM Telemetry
               </h2>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Direct Win32 Toolhelp & ProcessTimes tree snapshot (`emulator` + `qemu-system-x86_64`).
+                Direct Win32 Toolhelp &amp; ProcessTimes tree snapshot (emulator + qemu-system-x86_64).
               </p>
             </div>
             <button

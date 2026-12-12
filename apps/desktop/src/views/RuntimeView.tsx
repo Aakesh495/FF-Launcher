@@ -1,8 +1,10 @@
-import { Activity, Cpu, Monitor, Shield } from "lucide-react";
-import { useState } from "react";
+import { Activity, Cpu, Monitor, Save, Shield } from "lucide-react";
+import { useEffect, useState } from "react";
 import type {
+  AppSettingsDto,
   PerformanceProfile,
   RuntimeSessionStatusDto,
+  UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
 import type { ShellSnapshot } from "../lib/ipc";
 import { Card, SectionHeader } from "../components/Panel";
@@ -16,19 +18,57 @@ import { StatusPill } from "../components/StatusPill";
 interface RuntimeViewProps {
   snapshot: ShellSnapshot;
   onSessionUpdate: (next: RuntimeSessionStatusDto) => void;
+  onSaveSettings: (input: UpdateAppSettingsInputDto) => Promise<AppSettingsDto>;
 }
 
-export function RuntimeView({ snapshot, onSessionUpdate }: RuntimeViewProps) {
-  const { runtime, runtimeSession, diagnostics, bootstrap, source } = snapshot;
-  const [previewProfile, setPreviewProfile] = useState<PerformanceProfile>(
-    bootstrap.performanceProfile
+export function RuntimeView({
+  snapshot,
+  onSessionUpdate,
+  onSaveSettings,
+}: RuntimeViewProps) {
+  const { runtime, runtimeSession, diagnostics, settings, source } = snapshot;
+  const [selectedProfile, setSelectedProfile] = useState<PerformanceProfile>(
+    settings.activePerformanceProfile
   );
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetMessage, setPresetMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedProfile(settings.activePerformanceProfile);
+  }, [settings.activePerformanceProfile]);
+
+  const handleSavePreset = async () => {
+    setSavingPreset(true);
+    setPresetMessage(null);
+    try {
+      await onSaveSettings({
+        activePerformanceProfile: selectedProfile,
+        preferredGraphicsBackend: settings.preferredGraphicsBackend,
+        reduceUiAnimations: settings.reduceUiAnimations,
+        adaptiveMonitoringEnabled: settings.adaptiveMonitoringEnabled,
+        customVcpuCount: settings.customVcpuCount,
+        customMemoryMb: settings.customMemoryMb,
+        customFpsCap: settings.customFpsCap,
+      });
+      setPresetMessage(
+        source === "tauri_ipc"
+          ? "Saved active preset to SQLite. Applied on next runtime start."
+          : "Updated preset in browser preview memory."
+      );
+    } catch (err) {
+      setPresetMessage(
+        `Save failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setSavingPreset(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="FF Runtime"
-        subtitle="Backend-agnostic Android runtime engine (`ff-runtime-api`) powered by WHPX + AOSP gfxstream (pure 64-bit x86_64)."
+        subtitle="Backend-agnostic Android runtime engine powered by WHPX + AOSP gfxstream (pure 64-bit x86_64)."
         actions={
           <StatusPill
             label={`State: ${runtimeSession.lifecycleState}`}
@@ -127,14 +167,36 @@ export function RuntimeView({ snapshot, onSessionUpdate }: RuntimeViewProps) {
             <Monitor className="h-4 w-4 text-cyan-400" aria-hidden="true" />
             Virtual Device Resource Presets
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clamped at launch against live Win32 host capacity</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clamped at launch against live Win32 host capacity</span>
+            </div>
+            <button
+              type="button"
+              disabled={
+                savingPreset || selectedProfile === settings.activePerformanceProfile
+              }
+              onClick={() => void handleSavePreset()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              {savingPreset ? "Saving..." : "Save Preset"}
+            </button>
           </div>
         </div>
+        {presetMessage && (
+          <div
+            role={presetMessage.startsWith("Save failed:") ? "alert" : "status"}
+            aria-live="polite"
+            className="mb-3 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-200"
+          >
+            {presetMessage}
+          </div>
+        )}
         <ProfileSelector
-          selected={previewProfile}
-          onChange={setPreviewProfile}
+          selected={selectedProfile}
+          onChange={setSelectedProfile}
         />
       </Card>
     </div>

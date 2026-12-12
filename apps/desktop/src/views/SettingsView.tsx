@@ -64,7 +64,7 @@ export function SettingsView({ snapshot, onSaveSettings }: SettingsViewProps) {
     <div className="space-y-6">
       <SectionHeader
         title="Settings"
-        subtitle="Offline-first local settings stored in SQLite (`ff_launcher.sqlite`)."
+        subtitle="Offline-first local settings stored in SQLite (ff_launcher.sqlite)."
         actions={
           <div className="flex items-center gap-2">
             <StatusPill

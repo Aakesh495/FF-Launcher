@@ -37,16 +37,29 @@ export function DashboardView({
     games: [],
     launchHistory: [],
   });
+  const [libraryLoading, setLibraryLoading] = useState(true);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setLibraryLoading(true);
+    setLibraryError(null);
     void syncAndListMyGames()
       .then((res) => {
         if (!cancelled) {
           setLibrarySummary(res);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setLibraryError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLibraryLoading(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -150,8 +163,18 @@ export function DashboardView({
         <StatTile
           icon={<Download className="h-4 w-4 text-emerald-400" aria-hidden="true" />}
           label="My Games & Downloads"
-          value={`${installedCount} Installed`}
-          hint={`${downloadedCount} downloaded awaiting install • Open My Games`}
+          value={
+            libraryError
+              ? "Sync Error"
+              : libraryLoading
+                ? "Syncing..."
+                : `${installedCount} Installed`
+          }
+          hint={
+            libraryError
+              ? libraryError
+              : `${downloadedCount} downloaded awaiting install • Open My Games`
+          }
           accent="emerald"
         />
       </section>

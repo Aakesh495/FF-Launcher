@@ -98,11 +98,12 @@ export function StoreView() {
   const [page, setPage] = useState(1);
   const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [entries, setEntries] = useState<StoreEntryViewItemDto[]>(() =>
-    previewItems()
+    isTauriRuntime() ? [] : previewItems()
   );
   const [totalEntries, setTotalEntries] = useState(entries.length);
   const [totalPages, setTotalPages] = useState(1);
   const [cacheHit, setCacheHit] = useState(false);
+  const [loading, setLoading] = useState(() => isTauriRuntime());
   const [policyNote, setPolicyNote] = useState(
     "Authorized & open-source FF Store catalogue. Never scrapes Google Play."
   );
@@ -114,6 +115,7 @@ export function StoreView() {
   const [busyAction, setBusyAction] = useState(false);
 
   const loadPage = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await fetchStorePage({
         query,
@@ -133,6 +135,8 @@ export function StoreView() {
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
     }
   }, [query, category, featuredOnly, page]);
 
@@ -252,7 +256,7 @@ export function StoreView() {
       />
 
       <PreviewNoticeBanner
-        title="Authorized Distribution Policy (`ff-store`)"
+        title="Authorized Distribution Policy (FF Store)"
         detail={policyNote}
       />
 
@@ -334,7 +338,18 @@ export function StoreView() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
-          {visibleEntries.length === 0 ? (
+          {loading && visibleEntries.length === 0 ? (
+            <Card>
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-300"
+              >
+                <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" aria-hidden="true" />
+                Loading authorized FF Store catalogue...
+              </div>
+            </Card>
+          ) : visibleEntries.length === 0 ? (
             <Card>
               <div className="py-8 text-center text-sm text-zinc-300">
                 No catalogue entries match "{query}".
