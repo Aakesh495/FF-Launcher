@@ -2,9 +2,9 @@
 
 A Windows 11 x64 Android gaming launcher built from scratch with **Tauri 2**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **Rust**, **SQLite**, and a hardware-accelerated **Android AOSP + QEMU + WHPX** runtime.
 
-> **Current Status:** Phase 09 Release Candidate (Phases 00–08 completed and verified).
-> See [PROJECT_STATUS.md](./PROJECT_STATUS.md), [CHANGELOG.md](./CHANGELOG.md), and [docs/DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md).
-> **Licensing Notice:** Formal open-source / distribution license selection is currently **Pending Owner Confirmation** (no root `LICENSE` file has been finalized yet; workspace crate manifests carry provisional `MIT OR Apache-2.0` metadata from Phase 1).
+> **Current Status:** Phase 09 Release Candidate (Phases 00–09 QA verified).
+> See [PROJECT_STATUS.md](./PROJECT_STATUS.md), [CHANGELOG.md](./CHANGELOG.md), and [PHASE-09-FINAL-REPORT.md](./PHASE-09-FINAL-REPORT.md).
+> **Licensing:** **Source-Available / All Rights Reserved** (see [LICENSE](./LICENSE)). No open-source reuse or redistribution grant is provided; workspace manifests retain their existing `Cargo.toml` metadata alongside [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
 
 ---
 

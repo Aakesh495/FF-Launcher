@@ -1,0 +1,13 @@
+Copyright (c) 2026 FF Launcher (Aakesh495)
+All Rights Reserved.
+
+This repository is made publicly visible on GitHub for source inspection and
+transparency. No open-source license or permission is granted to copy, modify,
+redistribute, sublicense, or use the FF Launcher source code or release binaries
+in derivative or commercial products without prior written authorization from
+the copyright holder.
+
+Note: Cargo workspace manifests retain their existing package metadata fields;
+all third-party libraries, tools, and external Android runtime components remain
+licensed under their respective original licenses as documented in
+THIRD-PARTY-NOTICES.md.
