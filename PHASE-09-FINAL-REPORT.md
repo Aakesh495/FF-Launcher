@@ -60,15 +60,16 @@
 ## 6. Accessibility, 200% DPI, Stability Soak & Authenticode
 
 - **Accessibility & UIA Verification:**
-  - Automated live Windows UI Automation inspection (`System.Windows.Automation`) on running `ff-launcher-desktop.exe`: **PASS** (`199` UIA nodes, `17` visible buttons, `0` unnamed buttons). Code-level WCAG 2.2 AA fixes (`skip link`, drawer focus restore, `<label htmlFor>`, `aria-live` / `role="alert"`, Arrow-key pin nudging, `0` low-contrast `zinc-500/600` classes) verified.
-  - **Windows Narrator / NVDA Live Traversal:** **PENDING** (manual auditory screen-reader walk-through required; runbook documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+  - Automated live Windows UI Automation inspection (`System.Windows.Automation`) via [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) across all 9 views (`Dashboard` 201, `FF Store` 120, `My Games` 51, `Downloads` 45, `Controls` 139, `FF Runtime` 149, `Performance` 110, `Settings` 75, `Account` 54) + constrained `1024x680` resize passes: **PASS** (`0` unnamed or clipped interactive controls across every view). Code-level WCAG 2.2 AA fixes (`skip link`, drawer focus restore, `<label htmlFor>`, `aria-live` / `role="alert"`, Arrow-key pin nudging, `0` low-contrast `zinc-500/600` classes) verified.
+  - **Windows Narrator / NVDA Live Traversal:** **PENDING** *(Awaiting Operator)* (manual auditory screen-reader walk-through required; runbook documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
 - **200% DPI Verification:**
-  - Fixed `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`) so header pills wrap cleanly at `512–640 CSS px` viewports.
-  - **Physical 200% OS DPI Display Scaling Check:** **PENDING** (live OS scaling visual/screenshot check pending in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
-- **Stability & Soak Test (`soak_phase09.ps1`):**
+  - Fixed `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`) so header pills wrap cleanly at `512–640 CSS px` viewports; automated `1024x680` UIA checks (`Controls`, `Performance`, `FF Store`) reported `clip=0`.
+  - **Physical 200% OS DPI Display Scaling Check:** **PENDING** *(Awaiting Operator)* (live OS scaling visual/screenshot check pending in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+- **Stability & Soak Test (`soak_2hour.ps1` & `soak_phase09.ps1`):**
   - **Short-Duration Multi-Cycle Automated Soak (`231.53 s` = `3m 51s`):** **PASS** — `10` consecutive desktop open/close cycles including `2` active-startup rapid closes (`open 432.4–2092.2 ms`, desktop WS steady at `36.97–41.95 MB`, zero leaks, `exit 0`), Store/Downloader/APK/DB crate tests (`17` passed), `phase01` (4 VM boot/crash cycles), `phase03`, `phase07`, `db_preserved=True`, zero leftover VM processes after exit.
-  - **Extended Multi-Hour Soak (`>= 2h`):** **PENDING** (host/session time boundary; never fabricated).
-- **Authenticode Code Signing Status:** **`NotSigned`** (`PENDING`) — `0` code-signing certificates in `CurrentUser\My` / `LocalMachine\My`, `signtool.exe` not installed, zero fake publisher identities or private keys in repo. Signing procedure documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md).
+  - **Repeatable 2-Hour Runner Dry Run (`soak_2hour.ps1 -DurationMinutes 2 -MaxCycles 1`):** **PASS** (`61.73 s`, `exit 0`, WS `42.45 MB`, 17 crate tests + `phase07_performance_e2e`, `stray=NONE`, CSV `soak-20261213-105615.csv`).
+  - **Extended Multi-Hour Soak (`>= 2h`):** **PENDING** *(Awaiting Operator)* (`.\scripts\soak_2hour.ps1 -DurationMinutes 120` prepared; never fabricated).
+- **Authenticode Code Signing Status:** **`NotSigned`** (**PENDING** *(Awaiting Operator)*) — [sign_release.ps1](./scripts/sign_release.ps1) `-CheckOnly` reports `0` code-signing certificates in `CurrentUser\My` / `LocalMachine\My`, `signtool.exe` not installed, zero fake publisher identities or self-signed cert workarounds. Signing procedure documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md).
 
 ---
 
