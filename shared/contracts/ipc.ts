@@ -74,6 +74,23 @@ export interface RuntimeOverviewDto {
   summary: string;
 }
 
+export interface RuntimeProfileDescriptorDto {
+  runtimeId: string;
+  displayName: string;
+  targetAndroidVersion: string;
+  supportedAbis: string[];
+  backendKind: string;
+  whpxAccelerated: boolean;
+  hardwareGpuSupported: boolean;
+  armTranslationAvailable: boolean;
+  gmsAvailable: boolean;
+  toolchainReady: boolean;
+  imageProvisioned: boolean;
+  isActive: boolean;
+  performanceNote: string;
+  missingPrerequisite: string | null;
+}
+
 export interface PhaseRoadmapItemDto {
   phase: number;
   name: string;
@@ -221,6 +238,10 @@ export interface ApkInspectionReportDto {
     | "invalid_package";
   securityWarnings: string[];
   requiresUserConfirmation: boolean;
+  arm64Supported: boolean;
+  x8664Supported: boolean;
+  recommendedRuntimeId: string | null;
+  compatibilityExplanation: string;
 }
 
 export interface VmResourceSpecDto {
@@ -426,6 +447,8 @@ export const IPC_COMMANDS = {
   GET_APP_BOOTSTRAP: "get_app_bootstrap",
   GET_HOST_DIAGNOSTICS: "get_host_diagnostics",
   GET_RUNTIME_OVERVIEW: "get_runtime_overview",
+  GET_RUNTIME_CAPABILITIES: "get_runtime_capabilities",
+  SELECT_RUNTIME_PROFILE: "select_runtime_profile",
   GET_RUNTIME_SESSION_STATUS: "get_runtime_session_status",
   START_RUNTIME: "start_runtime",
   STOP_RUNTIME: "stop_runtime",

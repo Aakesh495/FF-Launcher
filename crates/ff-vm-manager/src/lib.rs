@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 use ff_core::validation::validate_safe_segment;
 use ff_core::{AppError, CoreResult};
 use ff_diagnostics::{find_tool_path, query_free_disk_mb};
-use ff_runtime_api::{GraphicsBackend, RuntimeBackend, RuntimeLifecycleState, RuntimeOverview};
+use ff_runtime_api::{
+    GraphicsBackend, RuntimeBackend, RuntimeLifecycleState, RuntimeOverview,
+    RuntimeProfileDescriptor,
+};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
@@ -99,6 +102,16 @@ pub fn has_provisioned_x86_64_runtime(runtimes_dir: &Path) -> bool {
         || custom_dir.join("runtime-manifest.json").is_file()
         || poc_dir.join("android-x86_64-9.0-r2.iso").is_file()
         || poc_dir.join("kernel").is_file()
+}
+
+/// Checks whether a local pure ARM64 AOSP system bundle is provisioned for QEMU TCG evaluation.
+pub fn has_provisioned_arm64_runtime(runtimes_dir: &Path) -> bool {
+    let aosp14_arm64_dir = runtimes_dir.join("android-14-arm64").join("arm64-v8a");
+    let custom_dir = runtimes_dir.join("ff-aosp-arm64");
+    ((aosp14_arm64_dir.join("kernel-ranchu").is_file()
+        || aosp14_arm64_dir.join("kernel").is_file())
+        && aosp14_arm64_dir.join("system.img").is_file())
+        || custom_dir.join("runtime-manifest.json").is_file()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -608,6 +621,208 @@ pub fn resolve_qemu_system_path() -> CoreResult<PathBuf> {
         ],
     )
     .ok_or_else(|| AppError::runtime("qemu-system-x86_64.exe was not found on host"))
+}
+
+/// Resolves an upstream `qemu-system-aarch64.exe` binary on host first (supporting standard
+/// QEMU `-M virt -accel tcg -qmp` arguments), falling back to bundled emulator binaries if absent.
+pub fn resolve_qemu_aarch64_path() -> CoreResult<PathBuf> {
+    find_tool_path(
+        "qemu-system-aarch64.exe",
+        &[
+            r"D:\Aakesh\Tools\qemu\qemu-system-aarch64.exe",
+            r"C:\Program Files\qemu\qemu-system-aarch64.exe",
+            r"D:\Aakesh\Tools\android-emulator\emulator\qemu\windows-x86_64\qemu-system-aarch64-headless.exe",
+            r"D:\Aakesh\Tools\android-emulator\emulator\qemu\windows-x86_64\qemu-system-aarch64.exe",
+        ],
+    )
+    .ok_or_else(|| AppError::runtime("qemu-system-aarch64.exe was not found on host"))
+}
+
+/// Experimental ARM64 (`arm64-v8a`) QEMU TCG launch configuration for x86_64 Windows hosts.
+/// WHPX cannot execute ARM64 guest instructions on an x86_64 CPU, so this profile always uses
+/// multi-threaded TCG software CPU emulation (`-accel tcg,thread=multi`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Arm64TcgLaunchConfig {
+    pub instance_id: String,
+    pub sysdir: PathBuf,
+    pub vcpu_count: u8,
+    pub memory_mb: u32,
+    pub qmp_port: u16,
+    pub adb_host_port: u16,
+    pub headless: bool,
+}
+
+impl Arm64TcgLaunchConfig {
+    pub fn for_android14_arm64(runtimes_dir: &Path, qmp_port: u16) -> Self {
+        Self {
+            instance_id: "default-arm64-tcg".to_string(),
+            sysdir: runtimes_dir.join("android-14-arm64").join("arm64-v8a"),
+            vcpu_count: 4,
+            memory_mb: 3072,
+            qmp_port,
+            adb_host_port: 5577,
+            headless: true,
+        }
+    }
+
+    pub fn validate(&self) -> CoreResult<()> {
+        validate_safe_segment(&self.instance_id)?;
+        if self.vcpu_count == 0 || self.vcpu_count > 16 {
+            return Err(AppError::validation(
+                "arm64 TCG vcpu_count must be between 1 and 16",
+            ));
+        }
+        if self.memory_mb < 1024 {
+            return Err(AppError::validation(
+                "arm64 TCG memory_mb must be at least 1024 MB",
+            ));
+        }
+        if self.qmp_port == 0 || self.adb_host_port == 0 {
+            return Err(AppError::validation("ports must be non-zero"));
+        }
+        let has_kernel =
+            self.sysdir.join("kernel-ranchu").is_file() || self.sysdir.join("kernel").is_file();
+        if !has_kernel {
+            return Err(AppError::runtime(format!(
+                "missing ARM64 Android kernel image in {}",
+                self.sysdir.display()
+            )));
+        }
+        for required in ["ramdisk.img", "system.img", "vendor.img"] {
+            validate_non_empty_binary(&self.sysdir.join(required), required)?;
+        }
+        Ok(())
+    }
+}
+
+/// Builds shell-free arguments for `qemu-system-aarch64` under multi-threaded TCG emulation.
+pub fn build_arm64_tcg_args(cfg: &Arm64TcgLaunchConfig) -> CoreResult<Vec<String>> {
+    cfg.validate()?;
+    let kernel_path = if cfg.sysdir.join("kernel-ranchu").is_file() {
+        cfg.sysdir.join("kernel-ranchu")
+    } else {
+        cfg.sysdir.join("kernel")
+    };
+    let mut args = vec![
+        "-name".to_string(),
+        format!("ff-arm64-{}", cfg.instance_id),
+        "-M".to_string(),
+        "virt,gic-version=3".to_string(),
+        "-cpu".to_string(),
+        "cortex-a57".to_string(),
+        "-accel".to_string(),
+        "tcg,thread=multi".to_string(),
+        "-smp".to_string(),
+        cfg.vcpu_count.to_string(),
+        "-m".to_string(),
+        format!("{}M", cfg.memory_mb),
+        "-kernel".to_string(),
+        kernel_path.display().to_string(),
+        "-initrd".to_string(),
+        cfg.sysdir.join("ramdisk.img").display().to_string(),
+        "-drive".to_string(),
+        format!(
+            "file={},if=virtio,format=raw,readonly=on",
+            cfg.sysdir.join("system.img").display()
+        ),
+        "-drive".to_string(),
+        format!(
+            "file={},if=virtio,format=raw,readonly=on",
+            cfg.sysdir.join("vendor.img").display()
+        ),
+        "-netdev".to_string(),
+        format!(
+            "user,id=net0,hostfwd=tcp:127.0.0.1:{}-:5555",
+            cfg.adb_host_port
+        ),
+        "-device".to_string(),
+        "virtio-net-pci,netdev=net0".to_string(),
+        "-qmp".to_string(),
+        format!("tcp:127.0.0.1:{},server=on,wait=off", cfg.qmp_port),
+        "-no-reboot".to_string(),
+    ];
+    if cfg.headless {
+        args.push("-nographic".to_string());
+    }
+    Ok(args)
+}
+
+/// Enumerates all supported FF Launcher runtime profiles and their honest host capability state.
+pub fn detect_runtime_profiles(
+    runtimes_dir: &Path,
+    active_runtime_id: &str,
+) -> Vec<RuntimeProfileDescriptor> {
+    let x86_toolchain_ready = resolve_emulator_path().is_ok() || resolve_qemu_system_path().is_ok();
+    let x86_image_ready = has_provisioned_x86_64_runtime(runtimes_dir);
+    let arm64_toolchain_ready = resolve_qemu_aarch64_path().is_ok();
+    let arm64_image_ready = has_provisioned_arm64_runtime(runtimes_dir);
+
+    let normalized_active = if active_runtime_id == "ff-aosp-arm64-tcg" {
+        "ff-aosp-arm64-tcg"
+    } else {
+        "ff-aosp-x86_64"
+    };
+
+    let x86_prereq = if !x86_toolchain_ready {
+        Some("Install AOSP Emulator or QEMU x86_64 binaries before launching.".to_string())
+    } else if !x86_image_ready {
+        Some(format!(
+            "Provision AOSP 14 x86_64 image files under {}.",
+            runtimes_dir
+                .join("android-14-x86_64")
+                .join("x86_64")
+                .display()
+        ))
+    } else {
+        None
+    };
+
+    let arm64_prereq = if !arm64_toolchain_ready {
+        Some("qemu-system-aarch64.exe was not found on this host.".to_string())
+    } else if !arm64_image_ready {
+        Some(format!(
+            "AOSP 14 ARM64 system image is not provisioned under {} (official Google ARM64 Play images cannot be redistributed without MADA licensing; requires clean AOSP arm64-v8a build).",
+            runtimes_dir.join("android-14-arm64").join("arm64-v8a").display()
+        ))
+    } else {
+        None
+    };
+
+    vec![
+        RuntimeProfileDescriptor {
+            runtime_id: "ff-aosp-x86_64".to_string(),
+            display_name: "FF AOSP 14 x86_64 (WHPX + gfxstream)".to_string(),
+            target_android_version: "Android 14 (API 34)".to_string(),
+            supported_abis: vec!["x86_64".to_string()],
+            backend_kind: "qemu-whpx-gfxstream".to_string(),
+            whpx_accelerated: true,
+            hardware_gpu_supported: true,
+            arm_translation_available: false,
+            gms_available: false,
+            toolchain_ready: x86_toolchain_ready,
+            image_provisioned: x86_image_ready,
+            is_active: normalized_active == "ff-aosp-x86_64",
+            performance_note: "Primary high-performance runtime using Windows Hypervisor Platform (WHPX) and host GPU Vulkan/ANGLE gfxstream. Pure 64-bit x86_64 Android 14 with no unverified binary translation.".to_string(),
+            missing_prerequisite: x86_prereq,
+        },
+        RuntimeProfileDescriptor {
+            runtime_id: "ff-aosp-arm64-tcg".to_string(),
+            display_name: "FF AOSP 14 ARM64 (QEMU TCG Emulation — Experimental)".to_string(),
+            target_android_version: "Android 14 (API 34)".to_string(),
+            supported_abis: vec!["arm64-v8a".to_string(), "armeabi-v7a".to_string()],
+            backend_kind: "qemu-aarch64-tcg".to_string(),
+            whpx_accelerated: false,
+            hardware_gpu_supported: false,
+            arm_translation_available: false,
+            gms_available: false,
+            toolchain_ready: arm64_toolchain_ready,
+            image_provisioned: arm64_image_ready,
+            is_active: normalized_active == "ff-aosp-arm64-tcg",
+            performance_note: "Software TCG instruction emulation on x86_64 Windows hosts (~5-15x slower than x86_64 WHPX; high CPU overhead, no WHPX hardware acceleration). Intended only for compatibility verification, not real-time 60 FPS Free Fire play.".to_string(),
+            missing_prerequisite: arm64_prereq,
+        },
+    ]
 }
 
 pub fn resolve_qemu_img_path() -> CoreResult<PathBuf> {
@@ -1809,5 +2024,57 @@ mod tests {
         assert!(us1 < 1_000_000 && us2 < 1_000_000);
         drop(client);
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn detects_x86_64_and_arm64_runtime_profiles_with_honest_flags() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ff_profiles_{nonce}"));
+        let x86_dir = root.join("android-14-x86_64").join("x86_64");
+        fs::create_dir_all(&x86_dir).unwrap();
+        fs::write(x86_dir.join("kernel-ranchu"), vec![1u8; 64]).unwrap();
+        fs::write(x86_dir.join("system.img"), vec![1u8; 64]).unwrap();
+
+        let profiles = detect_runtime_profiles(&root, "ff-aosp-x86_64");
+        assert_eq!(profiles.len(), 2);
+
+        let x86 = &profiles[0];
+        assert_eq!(x86.runtime_id, "ff-aosp-x86_64");
+        assert!(x86.whpx_accelerated);
+        assert!(!x86.arm_translation_available);
+        assert!(x86.image_provisioned);
+        assert!(x86.is_active);
+
+        let arm64 = &profiles[1];
+        assert_eq!(arm64.runtime_id, "ff-aosp-arm64-tcg");
+        assert!(!arm64.whpx_accelerated);
+        assert!(!arm64.hardware_gpu_supported);
+        assert!(!arm64.image_provisioned);
+        assert!(!arm64.is_active);
+        assert!(arm64.missing_prerequisite.is_some());
+
+        // Arm64TcgLaunchConfig validates missing sysdir and builds explicit TCG args once images exist
+        let missing_cfg = Arm64TcgLaunchConfig::for_android14_arm64(&root, 4466);
+        assert!(build_arm64_tcg_args(&missing_cfg).is_err());
+
+        let arm_sys = root.join("android-14-arm64").join("arm64-v8a");
+        fs::create_dir_all(&arm_sys).unwrap();
+        for f in ["kernel-ranchu", "ramdisk.img", "system.img", "vendor.img"] {
+            fs::write(arm_sys.join(f), vec![1u8; 1024]).unwrap();
+        }
+        let args = build_arm64_tcg_args(&missing_cfg).expect("arm64 tcg args build");
+        assert!(args.windows(2).any(|w| w == ["-accel", "tcg,thread=multi"]));
+        assert!(!args.windows(2).any(|w| w == ["-accel", "whpx"]));
+        assert!(args.windows(2).any(|w| w == ["-cpu", "cortex-a57"]));
+
+        let updated_profiles = detect_runtime_profiles(&root, "ff-aosp-arm64-tcg");
+        assert!(updated_profiles[1].image_provisioned);
+        assert!(updated_profiles[1].is_active);
+        assert!(!updated_profiles[0].is_active);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

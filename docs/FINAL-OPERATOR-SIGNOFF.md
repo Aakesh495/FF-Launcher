@@ -32,10 +32,10 @@ Get-FileHash `
 - User SQLite DB: `DB_EXISTS=True`, `4,096` B, SHA-256 `1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`
 - Pre-Phase 09 Backup: `D:\Aakesh\Backups\FFLauncher-pre-phase09-2026-12-12` (`84` files)
 - `D:\` Free Space: `150.57 GB` | `PORT_5554_LISTENERS=0` | `ACTIVE_PROCS=0`
-- Preserved RC Release Hashes:
-  - `FF Launcher_0.1.0_x64_en-US.msi`: `30FBAA6A3B8BECC554ECDFEEEDEC8BEEE8E64DF4333ACE494CB511E8B48C2587` (`NotSigned`)
-  - `FF Launcher_0.1.0_x64-setup.exe`: `12250329EB3E5625EC6F1EA1F6110D0DAA51856BDADA513B4B8515011700632A` (`NotSigned`)
-  - `ff-launcher-desktop.exe`: `DDECD2596F34E25FFB174720CA771B36DD6F96F9D843C03B639E2D6C2FF84FD6` (`NotSigned`)
+- Rebuilt RC Release Hashes (`2026-12-13`, Track 1 & 2 updates):
+  - `FF Launcher_0.1.0_x64_en-US.msi`: `8478F47F89984168EC96F06ED9E3A37A29B9043D522E3854FADA1527D54146D0` (`NotSigned`)
+  - `FF Launcher_0.1.0_x64-setup.exe`: `0BD649DA91BFE15F29E895688025D6000FA495B6AC81781C76D8AC0F6253881F` (`NotSigned`)
+  - `ff-launcher-desktop.exe`: `26FA0C79172D64B1833A072AF756697F7B7B8EAB065733C4BB57BD44EA8EB19D` (`NotSigned`)
 
 ---
 
@@ -92,16 +92,16 @@ Test every view at **both** `1280x800` physical (`640x400 CSS px`) and constrain
 
 ### Pre-Check (Standard PowerShell, Non-Elevated)
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\scripts\verify_msi_permachine.ps1" -ExpectedSha256 "30fbaa6a3b8becc554ecdfeeedec8beee8e64df4333ace494cb511e8b48c2587" -CheckOnly
+powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\scripts\verify_msi_permachine.ps1" -ExpectedSha256 "8478f47f89984168ec96f06ed9e3a37a29b9043d522e3854fada1527d54146d0" -CheckOnly
 ```
 
 ### Elevated Execution (Run as Administrator PowerShell)
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\scripts\verify_msi_permachine.ps1" -ExpectedSha256 "30fbaa6a3b8becc554ecdfeeedec8beee8e64df4333ace494cb511e8b48c2587"
+powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\scripts\verify_msi_permachine.ps1" -ExpectedSha256 "8478f47f89984168ec96f06ed9e3a37a29b9043d522e3854fada1527d54146d0"
 ```
 
 **What this script executes and checks:**
-1. Verifies exact MSI SHA-256 (`30fbaa6a...`) and Administrator elevation (`IS_ADMINISTRATOR=True`).
+1. Verifies exact MSI SHA-256 (`8478f47f...`) and Administrator elevation (`IS_ADMINISTRATOR=True`).
 2. Captures baseline SHA-256 of `%LOCALAPPDATA%\FFLauncher\data\ff_launcher.sqlite`.
 3. Runs fresh silent PerMachine install (`msiexec.exe /i ... /qn /l*v msi_install.log`) -> checks `C:\Program Files\FF Launcher\ff-launcher-desktop.exe`, All-Users Start Menu shortcut (`%ProgramData%\Microsoft\Windows\Start Menu\Programs\FF Launcher\FF Launcher.lnk`), and Desktop shortcut (`%PUBLIC%\Desktop\FF Launcher.lnk` / `%USERPROFILE%\Desktop\FF Launcher.lnk`).
 4. Launches `C:\Program Files\FF Launcher\ff-launcher-desktop.exe`, waits 4 seconds to confirm live window/process startup & database initialization/compatibility, then closes cleanly before repair.

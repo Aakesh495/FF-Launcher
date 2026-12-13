@@ -74,6 +74,8 @@ pub fn run() {
             commands::get_app_bootstrap,
             commands::get_host_diagnostics,
             commands::get_runtime_overview,
+            commands::get_runtime_capabilities,
+            commands::select_runtime_profile,
             commands::get_runtime_session_status,
             commands::start_runtime,
             commands::stop_runtime,

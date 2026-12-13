@@ -15,9 +15,9 @@ use ff_performance::{
     assess_hardware_with_override, collect_live_telemetry, HardwareAssessment,
     LiveTelemetrySnapshot, MonitoringMode,
 };
-use ff_runtime_api::{RuntimeBackend, RuntimeOverview};
+use ff_runtime_api::{RuntimeBackend, RuntimeOverview, RuntimeProfileDescriptor};
 use ff_store::{StoreCatalogue, StoreEntry};
-use ff_vm_manager::QmpInputEvent;
+use ff_vm_manager::{detect_runtime_profiles, QmpInputEvent};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -76,6 +76,40 @@ pub fn get_runtime_overview(state: State<'_, AppState>) -> Result<RuntimeOvervie
         overview.graphics_backend = settings.preferred_graphics_backend;
     }
     Ok(overview)
+}
+
+#[tauri::command]
+pub fn get_runtime_capabilities(
+    state: State<'_, AppState>,
+) -> Result<Vec<RuntimeProfileDescriptor>, AppError> {
+    let active_id = state
+        .db
+        .get_active_runtime_id()
+        .unwrap_or_else(|_| "ff-aosp-x86_64".to_string());
+    Ok(detect_runtime_profiles(
+        &state.paths.runtimes_dir,
+        &active_id,
+    ))
+}
+
+#[tauri::command]
+pub fn select_runtime_profile(
+    state: State<'_, AppState>,
+    runtime_id: String,
+) -> Result<Vec<RuntimeProfileDescriptor>, AppError> {
+    if state.runtime.lifecycle_state() == ff_runtime_api::RuntimeLifecycleState::Running {
+        return Err(AppError::runtime(
+            "Stop the active Android runtime before switching runtime profiles",
+        ));
+    }
+    let updated = state.db.set_active_runtime_id(&runtime_id)?;
+    let _ = state.db.record_diagnostic_event(
+        "runtime",
+        "info",
+        &format!("Selected active Android runtime profile: {updated}"),
+        None,
+    );
+    Ok(detect_runtime_profiles(&state.paths.runtimes_dir, &updated))
 }
 
 #[tauri::command]

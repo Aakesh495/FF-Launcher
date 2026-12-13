@@ -434,6 +434,15 @@ impl RuntimeCoordinator {
     ) -> CoreResult<()> {
         let t_start = Instant::now();
 
+        let active_runtime = db
+            .get_active_runtime_id()
+            .unwrap_or_else(|_| "ff-aosp-x86_64".to_string());
+        if active_runtime == "ff-aosp-arm64-tcg" {
+            return Err(AppError::runtime(
+                "Experimental ARM64 QEMU TCG profile is selected, but no local AOSP 14 arm64-v8a image is provisioned (and ARM64 TCG cannot use WHPX acceleration). Switch to 'FF AOSP 14 x86_64 (WHPX + gfxstream)' for supported hardware-accelerated runtime execution.",
+            ));
+        }
+
         // Step 1: Validate prerequisites
         let diag = collect_host_diagnostics()?;
         if diag.virtualization_support != VirtualizationSupport::Supported {

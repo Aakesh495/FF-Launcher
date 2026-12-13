@@ -113,6 +113,25 @@ pub struct RuntimeOverview {
     pub summary: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeProfileDescriptor {
+    pub runtime_id: String,
+    pub display_name: String,
+    pub target_android_version: String,
+    pub supported_abis: Vec<String>,
+    pub backend_kind: String,
+    pub whpx_accelerated: bool,
+    pub hardware_gpu_supported: bool,
+    pub arm_translation_available: bool,
+    pub gms_available: bool,
+    pub toolchain_ready: bool,
+    pub image_provisioned: bool,
+    pub is_active: bool,
+    pub performance_note: String,
+    pub missing_prerequisite: Option<String>,
+}
+
 /// Abstract runtime control contract implemented by concrete VM engines in Phase 4/5.
 pub trait RuntimeBackend: Send + Sync {
     fn overview(&self) -> CoreResult<RuntimeOverview>;

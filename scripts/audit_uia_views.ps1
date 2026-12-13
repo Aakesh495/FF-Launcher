@@ -52,10 +52,17 @@ if ($hwnd -eq [IntPtr]::Zero) {
     if (-not $proc.HasExited) { $proc.Kill() }
     throw "FF Launcher window did not appear"
 }
-Start-Sleep -Seconds 2
-
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
 $btnCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+$readyDeadline = (Get-Date).AddSeconds(10)
+while ((Get-Date) -lt $readyDeadline) {
+    $btnsBoot = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
+    if ($btnsBoot | Where-Object { $_.Current.Name -like "Dashboard*" } | Select-Object -First 1) {
+        break
+    }
+    Start-Sleep -Milliseconds 250
+}
+Start-Sleep -Milliseconds 350
 $editCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
 $comboCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox)
 $chkCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::CheckBox)

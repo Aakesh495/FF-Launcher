@@ -3,10 +3,15 @@ import { useEffect, useState } from "react";
 import type {
   AppSettingsDto,
   PerformanceProfile,
+  RuntimeProfileDescriptorDto,
   RuntimeSessionStatusDto,
   UpdateAppSettingsInputDto,
 } from "@shared/contracts/ipc";
-import type { ShellSnapshot } from "../lib/ipc";
+import {
+  fetchRuntimeCapabilities,
+  selectRuntimeProfile,
+  type ShellSnapshot,
+} from "../lib/ipc";
 import { Card, SectionHeader } from "../components/Panel";
 import { ProfileSelector } from "../components/ProfileSelector";
 import {
@@ -32,10 +37,45 @@ export function RuntimeView({
   );
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetMessage, setPresetMessage] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<RuntimeProfileDescriptorDto[]>([]);
+  const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(
+    null
+  );
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedProfile(settings.activePerformanceProfile);
   }, [settings.activePerformanceProfile]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchRuntimeCapabilities()
+      .then((list) => {
+        if (active) setProfiles(list);
+      })
+      .catch(() => {
+        if (active) setProfiles([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [runtimeSession.lifecycleState]);
+
+  const handleSelectProfile = async (runtimeId: string) => {
+    setSwitchingProfileId(runtimeId);
+    setProfileNotice(null);
+    try {
+      const updated = await selectRuntimeProfile(runtimeId);
+      setProfiles(updated);
+      setProfileNotice(`Selected active runtime profile: ${runtimeId}`);
+    } catch (err) {
+      setProfileNotice(
+        `Selection failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setSwitchingProfileId(null);
+    }
+  };
 
   const handleSavePreset = async () => {
     setSavingPreset(true);
@@ -160,6 +200,126 @@ export function RuntimeView({
           </div>
         </Card>
       </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+            <Cpu className="h-4 w-4 text-violet-400" aria-hidden="true" />
+            <h2>Runtime Architecture & Compatibility Profiles</h2>
+          </div>
+          <StatusPill label="GMS: Not Bundled (MADA Required)" tone="amber" />
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+          Compare native hardware-accelerated x86_64 execution against
+          experimental software ARM64 QEMU TCG emulation. Free Fire / Free Fire
+          MAX and Google Play Services remain blocked until authorized ARM64 and
+          GMS dependencies are provisioned without bypassing integrity checks.
+        </p>
+
+        {profileNotice && (
+          <div
+            role={profileNotice.startsWith("Selection failed:") ? "alert" : "status"}
+            aria-live="polite"
+            className="mt-3 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-200"
+          >
+            {profileNotice}
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {profiles.map((p) => (
+            <div
+              key={p.runtimeId}
+              className={`flex flex-col justify-between rounded-xl border p-4 text-xs ${
+                p.isActive
+                  ? "border-cyan-500/50 bg-[#101624]"
+                  : "border-zinc-800 bg-[#0b0d14]"
+              }`}
+            >
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-zinc-100">
+                      {p.displayName}
+                    </h3>
+                    <div className="font-mono text-[11px] text-zinc-400">
+                      {p.runtimeId} • {p.targetAndroidVersion}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {p.isActive && <StatusPill label="Active" tone="cyan" />}
+                    <StatusPill
+                      label={p.whpxAccelerated ? "WHPX On" : "TCG Software"}
+                      tone={p.whpxAccelerated ? "emerald" : "amber"}
+                    />
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-y border-zinc-800/80 py-2">
+                  <div>
+                    <dt className="text-zinc-400">Supported ABIs</dt>
+                    <dd className="font-mono text-zinc-200">
+                      {p.supportedAbis.join(", ")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-400">GPU Acceleration</dt>
+                    <dd className="text-zinc-200">
+                      {p.hardwareGpuSupported ? "Host Vulkan / ANGLE" : "Software"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-400">Toolchain Binary</dt>
+                    <dd className="text-zinc-200">
+                      {p.toolchainReady ? "Detected" : "Missing"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-400">System Image</dt>
+                    <dd className="text-zinc-200">
+                      {p.imageProvisioned ? "Provisioned" : "Not Provisioned"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p className="leading-relaxed text-zinc-300">
+                  {p.performanceNote}
+                </p>
+
+                {p.missingPrerequisite && (
+                  <div
+                    role="note"
+                    className="rounded-lg border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200"
+                  >
+                    Prerequisite: {p.missingPrerequisite}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3 pt-2">
+                <button
+                  type="button"
+                  aria-pressed={p.isActive}
+                  disabled={
+                    p.isActive ||
+                    switchingProfileId !== null ||
+                    runtimeSession.lifecycleState === "running" ||
+                    source !== "tauri_ipc"
+                  }
+                  onClick={() => void handleSelectProfile(p.runtimeId)}
+                  className="inline-flex w-full items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {p.isActive
+                    ? "Active Profile"
+                    : switchingProfileId === p.runtimeId
+                      ? "Switching..."
+                      : `Select ${p.runtimeId}`}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

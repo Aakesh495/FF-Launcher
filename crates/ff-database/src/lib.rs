@@ -251,6 +251,38 @@ impl Database {
         self.get_app_settings()
     }
 
+    pub fn get_active_runtime_id(&self) -> CoreResult<String> {
+        let conn = self.lock_conn()?;
+        let runtime_id: String = conn
+            .query_row(
+                "SELECT active_runtime_id FROM app_settings WHERE profile_id = ?1",
+                [DEFAULT_GUEST_PROFILE_ID],
+                |row| row.get(0),
+            )
+            .map_err(map_db_err)?;
+        Ok(runtime_id)
+    }
+
+    pub fn set_active_runtime_id(&self, runtime_id: &str) -> CoreResult<String> {
+        let trimmed = runtime_id.trim();
+        if trimmed != "ff-aosp-x86_64" && trimmed != "ff-aosp-arm64-tcg" {
+            return Err(AppError::validation(
+                "runtimeId must be 'ff-aosp-x86_64' or 'ff-aosp-arm64-tcg'",
+            ));
+        }
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "UPDATE app_settings
+             SET active_runtime_id = ?1,
+                 updated_at = datetime('now')
+             WHERE profile_id = ?2",
+            params![trimmed, DEFAULT_GUEST_PROFILE_ID],
+        )
+        .map_err(map_db_err)?;
+        drop(conn);
+        self.get_active_runtime_id()
+    }
+
     pub fn record_diagnostic_event(
         &self,
         category: &str,
@@ -1895,5 +1927,17 @@ mod tests {
         let after = db.list_library_games(&hints, &HashMap::new()).unwrap();
         assert_eq!(after.len(), 1);
         assert!(!after[0].update_available);
+    }
+
+    #[test]
+    fn active_runtime_profile_persists_and_validates() {
+        let db = Database::open_in_memory().expect("in-memory db");
+        assert_eq!(db.get_active_runtime_id().unwrap(), "ff-aosp-x86_64");
+        assert_eq!(
+            db.set_active_runtime_id("ff-aosp-arm64-tcg").unwrap(),
+            "ff-aosp-arm64-tcg"
+        );
+        assert_eq!(db.get_active_runtime_id().unwrap(), "ff-aosp-arm64-tcg");
+        assert!(db.set_active_runtime_id("invalid-runtime").is_err());
     }
 }

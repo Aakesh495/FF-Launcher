@@ -20,6 +20,7 @@ import {
   type MyGamesSnapshotDto,
   type PhaseRoadmapItemDto,
   type RuntimeOverviewDto,
+  type RuntimeProfileDescriptorDto,
   type RuntimeSessionStatusDto,
   type StoreCatalogueResponseDto,
   type StoreInstallResultDto,
@@ -254,6 +255,65 @@ export async function fetchLiveTelemetry(
   return invoke<LiveTelemetrySnapshotDto>(IPC_COMMANDS.GET_LIVE_TELEMETRY, {
     mode: mode ?? null,
   });
+}
+
+export async function fetchRuntimeCapabilities(): Promise<
+  RuntimeProfileDescriptorDto[]
+> {
+  if (!isTauriRuntime()) {
+    return [
+      {
+        runtimeId: "ff-aosp-x86_64",
+        displayName: "FF AOSP 14 x86_64 (WHPX + gfxstream)",
+        targetAndroidVersion: "Android 14 (API 34)",
+        supportedAbis: ["x86_64"],
+        backendKind: "qemu-whpx-gfxstream",
+        whpxAccelerated: true,
+        hardwareGpuSupported: true,
+        armTranslationAvailable: false,
+        gmsAvailable: false,
+        toolchainReady: false,
+        imageProvisioned: false,
+        isActive: true,
+        performanceNote:
+          "Browser preview mode — native x86_64 WHPX + gfxstream runtime.",
+        missingPrerequisite: "Requires native Tauri desktop runtime.",
+      },
+      {
+        runtimeId: "ff-aosp-arm64-tcg",
+        displayName: "FF AOSP 14 ARM64 (QEMU TCG Emulation — Experimental)",
+        targetAndroidVersion: "Android 14 (API 34)",
+        supportedAbis: ["arm64-v8a", "armeabi-v7a"],
+        backendKind: "qemu-aarch64-tcg",
+        whpxAccelerated: false,
+        hardwareGpuSupported: false,
+        armTranslationAvailable: false,
+        gmsAvailable: false,
+        toolchainReady: false,
+        imageProvisioned: false,
+        isActive: false,
+        performanceNote:
+          "Software TCG emulation on x86_64 Windows hosts (~5-15x slower than WHPX; no WHPX).",
+        missingPrerequisite:
+          "Requires native Tauri runtime and clean AOSP arm64-v8a image.",
+      },
+    ];
+  }
+  return invoke<RuntimeProfileDescriptorDto[]>(
+    IPC_COMMANDS.GET_RUNTIME_CAPABILITIES
+  );
+}
+
+export async function selectRuntimeProfile(
+  runtimeId: string
+): Promise<RuntimeProfileDescriptorDto[]> {
+  if (!isTauriRuntime()) {
+    throw new Error("Switching runtime profiles requires the native Tauri desktop app.");
+  }
+  return invoke<RuntimeProfileDescriptorDto[]>(
+    IPC_COMMANDS.SELECT_RUNTIME_PROFILE,
+    { runtimeId }
+  );
 }
 
 export async function fetchRuntimeSessionStatus(): Promise<RuntimeSessionStatusDto | null> {

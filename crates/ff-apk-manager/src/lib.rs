@@ -72,6 +72,14 @@ pub struct ApkInspectionReport {
     pub has_gms_dependency_hint: bool,
     #[serde(default)]
     pub requires_arm_translation: bool,
+    #[serde(default)]
+    pub arm64_supported: bool,
+    #[serde(default)]
+    pub x86_64_supported: bool,
+    #[serde(default)]
+    pub recommended_runtime_id: Option<String>,
+    #[serde(default)]
+    pub compatibility_explanation: String,
     pub compatibility: CompatibilityAssessment,
     pub security_warnings: Vec<String>,
     pub requires_user_confirmation: bool,
@@ -198,7 +206,7 @@ fn inspect_or_stage_internal(
                         .to_string(),
                 );
             }
-            let (compatibility, requires_arm_translation) = assess_compatibility(
+            let outcome = assess_compatibility(
                 single.manifest.package_name.as_deref(),
                 single.manifest.min_sdk_version,
                 &single.supported_abis,
@@ -224,8 +232,12 @@ fn inspect_or_stage_internal(
                 split_apk_names: Vec::new(),
                 obb_expansions: Vec::new(),
                 has_gms_dependency_hint: single.manifest.has_gms_dependency_hint,
-                requires_arm_translation,
-                compatibility,
+                requires_arm_translation: outcome.requires_arm_translation,
+                arm64_supported: outcome.arm64_supported,
+                x86_64_supported: outcome.x86_64_supported,
+                recommended_runtime_id: outcome.recommended_runtime_id,
+                compatibility_explanation: outcome.compatibility_explanation,
+                compatibility: outcome.compatibility,
                 security_warnings,
                 requires_user_confirmation: true,
             };
@@ -614,7 +626,7 @@ fn inspect_or_stage_container(
     }
 
     let supported_abis: Vec<String> = all_abis.into_iter().collect();
-    let (compatibility, requires_arm_translation) = assess_compatibility(
+    let outcome = assess_compatibility(
         package_name.as_deref(),
         min_sdk,
         &supported_abis,
@@ -659,8 +671,12 @@ fn inspect_or_stage_container(
         split_apk_names: split_names,
         obb_expansions: report_obb_infos,
         has_gms_dependency_hint: has_gms_hint,
-        requires_arm_translation,
-        compatibility,
+        requires_arm_translation: outcome.requires_arm_translation,
+        arm64_supported: outcome.arm64_supported,
+        x86_64_supported: outcome.x86_64_supported,
+        recommended_runtime_id: outcome.recommended_runtime_id,
+        compatibility_explanation: outcome.compatibility_explanation,
+        compatibility: outcome.compatibility,
         security_warnings,
         requires_user_confirmation: true,
     };
@@ -749,6 +765,15 @@ fn detect_package_format(path: &Path) -> CoreResult<PackageFormat> {
     }
 }
 
+struct CompatibilityOutcome {
+    compatibility: CompatibilityAssessment,
+    requires_arm_translation: bool,
+    arm64_supported: bool,
+    x86_64_supported: bool,
+    recommended_runtime_id: Option<String>,
+    compatibility_explanation: String,
+}
+
 fn assess_compatibility(
     package_name: Option<&str>,
     min_sdk: Option<u32>,
@@ -757,29 +782,52 @@ fn assess_compatibility(
     runtime_android_api: u32,
     runtime_abilist: &[&str],
     warnings: &mut Vec<String>,
-) -> (CompatibilityAssessment, bool) {
+) -> CompatibilityOutcome {
+    let has_arm64 = abis.iter().any(|a| a == "arm64-v8a");
+    let has_x86_64 = abis.iter().any(|a| a == "x86_64");
+    let arm64_supported = abis.is_empty() || has_arm64;
+    let x86_64_supported = abis.is_empty() || has_x86_64;
+
     if package_name.is_none() {
-        warnings.push(
-            "Failed to extract Android package identifier from AndroidManifest.xml.".to_string(),
-        );
-        return (CompatibilityAssessment::InvalidPackage, false);
+        let msg =
+            "Failed to extract Android package identifier from AndroidManifest.xml.".to_string();
+        warnings.push(msg.clone());
+        return CompatibilityOutcome {
+            compatibility: CompatibilityAssessment::InvalidPackage,
+            requires_arm_translation: false,
+            arm64_supported,
+            x86_64_supported,
+            recommended_runtime_id: None,
+            compatibility_explanation: msg,
+        };
     }
 
     if let Some(min) = min_sdk {
         if min > runtime_android_api {
-            warnings.push(format!(
-                "Package requires Android API {min}, which exceeds runtime API {runtime_android_api}."
-            ));
-            return (CompatibilityAssessment::UnsupportedAndroidVersion, false);
+            let msg = format!(
+                "Package requires Android API {min}, which exceeds active runtime API {runtime_android_api}."
+            );
+            warnings.push(msg.clone());
+            return CompatibilityOutcome {
+                compatibility: CompatibilityAssessment::UnsupportedAndroidVersion,
+                requires_arm_translation: false,
+                arm64_supported,
+                x86_64_supported,
+                recommended_runtime_id: None,
+                compatibility_explanation: msg,
+            };
         }
     }
 
-    if has_gms_dependency_hint {
+    let gms_suffix = if has_gms_dependency_hint {
         warnings.push(
             "Manifest references Google Play Services / Billing; pure AOSP runtime has no GMS installed."
                 .to_string(),
         );
-    }
+        " Requires Google Play Services (GMS is unavailable in pure AOSP)."
+    } else {
+        ""
+    };
 
     if abis.is_empty() {
         let status = if has_gms_dependency_hint {
@@ -787,7 +835,16 @@ fn assess_compatibility(
         } else {
             CompatibilityAssessment::Compatible
         };
-        return (status, false);
+        return CompatibilityOutcome {
+            compatibility: status,
+            requires_arm_translation: false,
+            arm64_supported: true,
+            x86_64_supported: true,
+            recommended_runtime_id: Some("ff-aosp-x86_64".to_string()),
+            compatibility_explanation: format!(
+                "Universal / architecture-independent package compatible with FF AOSP 14 x86_64 (WHPX).{gms_suffix}"
+            ),
+        };
     }
 
     if abis
@@ -799,21 +856,55 @@ fn assess_compatibility(
         } else {
             CompatibilityAssessment::Compatible
         };
-        return (status, false);
+        return CompatibilityOutcome {
+            compatibility: status,
+            requires_arm_translation: false,
+            arm64_supported,
+            x86_64_supported,
+            recommended_runtime_id: Some(
+                if runtime_abilist.contains(&"arm64-v8a") && !has_x86_64 {
+                    "ff-aosp-arm64-tcg".to_string()
+                } else {
+                    "ff-aosp-x86_64".to_string()
+                },
+            ),
+            compatibility_explanation: format!(
+                "Package ABIs [{}] match active runtime ABI list [{}].{gms_suffix}",
+                abis.join(", "),
+                runtime_abilist.join(", ")
+            ),
+        };
     }
 
     let is_arm_only = abis
         .iter()
         .all(|a| a == "arm64-v8a" || a == "armeabi-v7a" || a == "armeabi");
-    warnings.push(format!(
-        "Native libraries ({}) do not match runtime ABI list [{}]; requires verified ARM translation.",
-        abis.join(", "),
-        runtime_abilist.join(", ")
-    ));
-    (
-        CompatibilityAssessment::IncompatibleArchitecture,
-        is_arm_only,
-    )
+    let recommended = if has_arm64 {
+        Some("ff-aosp-arm64-tcg".to_string())
+    } else {
+        None
+    };
+    let explanation = if has_arm64 {
+        format!(
+            "Package ships ARM binaries [{}] only; incompatible with pure x86_64 WHPX runtime (no proprietary ARM translation bridge). Requires an external AOSP 14 arm64-v8a image for QEMU TCG mode (software CPU emulation, reduced FPS) or an x86_64 build.{gms_suffix}",
+            abis.join(", ")
+        )
+    } else {
+        format!(
+            "Native libraries [{}] do not match active runtime ABI list [{}].{gms_suffix}",
+            abis.join(", "),
+            runtime_abilist.join(", ")
+        )
+    };
+    warnings.push(explanation.clone());
+    CompatibilityOutcome {
+        compatibility: CompatibilityAssessment::IncompatibleArchitecture,
+        requires_arm_translation: is_arm_only,
+        arm64_supported,
+        x86_64_supported,
+        recommended_runtime_id: recommended,
+        compatibility_explanation: explanation,
+    }
 }
 
 fn compute_sha256_streaming(file: &mut File) -> CoreResult<String> {
@@ -1713,12 +1804,75 @@ mod tests {
         assert_eq!(report.min_sdk_version, Some(24));
         assert!(report.has_v1_signature);
         assert!(report.requires_arm_translation);
+        assert!(report.arm64_supported);
+        assert!(!report.x86_64_supported);
+        assert_eq!(
+            report.recommended_runtime_id.as_deref(),
+            Some("ff-aosp-arm64-tcg")
+        );
+        assert!(report
+            .compatibility_explanation
+            .contains("incompatible with pure x86_64 WHPX runtime"));
         assert!(report.requires_user_confirmation);
         assert_eq!(report.supported_abis, vec!["arm64-v8a".to_string()]);
         assert_eq!(
             report.compatibility,
             CompatibilityAssessment::IncompatibleArchitecture
         );
+
+        // Verify a dual-ABI APK reports native x86_64 readiness on ff-aosp-x86_64
+        let dual_apk = dir.join("dual.apk");
+        let dual_zip = build_stored_zip(&[
+            ("AndroidManifest.xml", &axml),
+            ("lib/arm64-v8a/libgame.so", b"ELF"),
+            ("lib/x86_64/libgame.so", b"ELF"),
+            ("META-INF/CERT.RSA", b"SIG"),
+        ]);
+        File::create(&dual_apk)
+            .unwrap()
+            .write_all(&dual_zip)
+            .unwrap();
+        let dual_report = inspect_apk(&dual_apk, 34, "x86_64").expect("dual APK inspects");
+        assert!(dual_report.arm64_supported);
+        assert!(dual_report.x86_64_supported);
+        assert!(!dual_report.requires_arm_translation);
+        assert_eq!(
+            dual_report.recommended_runtime_id.as_deref(),
+            Some("ff-aosp-x86_64")
+        );
+        assert_eq!(
+            dual_report.compatibility,
+            CompatibilityAssessment::Compatible
+        );
+
+        // Verify pure Java/Kotlin (no native .so) APK with GMS hint reports limitations accurately
+        let gms_apk = dir.join("gms_noarch.apk");
+        let gms_axml = build_axml_with_split(
+            "com.example.gms",
+            None,
+            "1.0+com.android.vending.BILLING",
+            1,
+            24,
+        );
+        let gms_zip = build_stored_zip(&[
+            ("AndroidManifest.xml", &gms_axml),
+            ("classes.dex", b"dex"),
+            ("META-INF/CERT.RSA", b"SIG"),
+        ]);
+        File::create(&gms_apk).unwrap().write_all(&gms_zip).unwrap();
+        let gms_report = inspect_apk(&gms_apk, 34, "x86_64").expect("gms APK inspects");
+        assert!(gms_report.has_gms_dependency_hint);
+        assert_eq!(
+            gms_report.compatibility,
+            CompatibilityAssessment::CompatibleWithLimitations
+        );
+        assert_eq!(
+            gms_report.recommended_runtime_id.as_deref(),
+            Some("ff-aosp-x86_64")
+        );
+        assert!(gms_report
+            .compatibility_explanation
+            .contains("Google Play Services"));
 
         let _ = fs::remove_dir_all(&dir);
     }

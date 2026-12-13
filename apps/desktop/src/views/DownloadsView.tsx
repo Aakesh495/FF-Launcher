@@ -256,6 +256,12 @@ export function DownloadsView() {
 
               <div className="flex flex-wrap gap-1.5">
                 <StatusPill label={`Format: ${report.format}`} tone="neutral" />
+                {report.arm64Supported && (
+                  <StatusPill label="ARM64 Present" tone="cyan" />
+                )}
+                {report.x8664Supported && (
+                  <StatusPill label="x86_64 Native" tone="emerald" />
+                )}
                 {report.hasGmsDependencyHint && (
                   <StatusPill label="GMS Dependency Detected" tone="amber" />
                 )}
@@ -263,6 +269,26 @@ export function DownloadsView() {
                   <StatusPill label="ARM Translation Required" tone="red" />
                 )}
               </div>
+
+              {report.compatibilityExplanation && (
+                <div
+                  role={
+                    report.compatibility === "incompatible_architecture" ||
+                    report.compatibility === "unsupported_android_version" ||
+                    report.compatibility === "invalid_package"
+                      ? "alert"
+                      : "note"
+                  }
+                  className="rounded-lg border border-zinc-800 bg-[#0b0d14] px-3 py-2.5 text-[11px] leading-relaxed text-zinc-200"
+                >
+                  <div>{report.compatibilityExplanation}</div>
+                  {report.recommendedRuntimeId && (
+                    <div className="mt-1 font-mono text-cyan-300">
+                      Recommended Runtime Profile: {report.recommendedRuntimeId}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-1 border-t border-zinc-800 pt-2 text-[11px] text-amber-200/90">
                 {report.securityWarnings.map((w) => (
