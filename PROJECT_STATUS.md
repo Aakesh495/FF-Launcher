@@ -1,6 +1,6 @@
 # FF Launcher — Project Status
 
-**Last Updated:** 2026-12-12  
+**Last Updated:** 2026-12-13  
 **Current Phase:** Phases 00–09 (**09 — Release Candidate Published**) Complete (`v0.1.0-rc` on GitHub)
 
 ## Completed & Verified Milestones
@@ -47,11 +47,22 @@
   - **UI Polish & Persistent Runtime Preset:** Removed internal phase badges (`Sidebar.tsx`, `AccountView.tsx`) and raw backticks, added `StoreView` & `DashboardView` loading/error states, and wired `RuntimeView` preset selection to persistent SQLite settings.
   - **All 7 Live Integration Suites Verified Back-to-Back:** `phase01_runtime_e2e` (`116.19 s`), `phase02_display_fullscreen` (`30.42 s`), `phase03_store_download` (`11.88 s`), `phase04_split_bundle` (`35.77 s`), `phase05_controls_e2e` (`31.58 s`), `phase06_my_games_e2e` (`37.71 s`), and `phase07_performance_e2e` (`34.32 s`).
   - **Desktop Benchmarks & Installer Verification:** Release binary cold/warm visible window open (`150.7 ms` / `63.1 ms`), WebView2 tree WS (`374.95 MB` / `379.23 MB`), clean `WM_CLOSE` exit `0`, NSIS clean install/launch/uninstall (`exit 0`, zero residual directory), MSI administrative extract (`exit 0`), user DB SHA-256 preserved (`1FE8F611...`), staged unsigned RC artifacts + SHA-256 in `release/v0.1.0-rc/`.
-  - **Operator Sign-Off Automation (`2026-12-13`):** Added and dry-run verified repeatable operator scripts: [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) (all 9 UI views + `1024x680` resize UIA scan: `0` unnamed/clipped controls), [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) (`main.wxs` `InstallScope="perMachine"` audit + elevated install/launch/reinstall/uninstall harness; `-CheckOnly` passed), [soak_2hour.ps1](./scripts/soak_2hour.ps1) (`120`-minute CSV/log soak runner; `1`-cycle dry run passed with live WHPX telemetry & zero stray processes), and [sign_release.ps1](./scripts/sign_release.ps1) (Authenticode signing & `/pa /all` verifier rejecting self-signed certs; `-CheckOnly` passed).
+  - **Operator Sign-Off Automation & Hardening (`2026-12-13`):**
+    - [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) (**PASSED**): Audited all `18` UIA passes (`9` views at default `1280x800` + `9` views at `1024x680` minimum geometry per [uia-audit-latest.txt](file:///D:/Aakesh/Backups/uia-audit-latest.txt)): `0` unnamed or clipped interactive controls (`UIA_AUDIT_TOTAL_FAILURES=0`).
+    - [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) (**PASSED** `-CheckOnly` / **BLOCKED** elevated execution): Verified WiX `main.wxs` (`InstallScope="perMachine"`, `UpgradeCode`, `MajorUpgrade`, Start Menu/Desktop shortcuts, WebView2 check) + added shortcut removal & post-stop lock waits; preflight exit `0`, elevated execution blocked until run as Administrator (`IS_ADMINISTRATOR=False`).
+    - [soak_2hour.ps1](./scripts/soak_2hour.ps1) (**PASSED** 1-cycle dry run / **AWAITING OPERATOR** for `120` min): Fixed PowerShell 5.1 process handle exit-code tracking & 30s QEMU teardown wait; latest dry run passed (`57.56 s`, open `135.5 ms`, desktop WS `42.62 MB`, `17` crate tests + `phase07_performance_e2e`, `stray=NONE`, DB SHA-256 preserved `1FE8F611...`, CSV `soak-20261213-111328.csv`).
+    - [sign_release.ps1](./scripts/sign_release.ps1) (**PASSED** `-CheckOnly` / **BLOCKED** production signing): Enforces self-signed rejection on both store & `.pfx` certificates, SHA-256 + RFC-3161 signing, `/pa /all` verify, and `SHA256SUMS.txt` update (`SIGNTOOL_PATH=NOT_INSTALLED`, `HOST_CODE_SIGNING_CERTS=0`, targets remain `NotSigned`).
+    - **Regression & Release Preservation Check (`2026-12-13`):** Re-verified `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline` (`0` warnings), `cargo test --workspace --offline` (`48` unit passed, `7` `#[ignore]` preserved), `bun run typecheck`, `bun run build` (`3.88 s`), and intact preserved `v0.1.0-rc` binary/installer SHA-256 digests (`30FBAA6A...`, `12250329...`, `DDECD259...`).
 - **Earlier Foundation Milestones Preserved:**
   - Monorepo, Tauri 2 native `.exe` + MSI/NSIS installers, React 19 + Tailwind CSS 4 dashboard views, SQLite (`ff-database` WAL + migrations), dev `FF Store` (`ff-store`), `.apk` inspection + resumable downloader (`ff-apk-manager`, `ff-downloads`), Win32 hardware tiering (`ff-performance`, `ff-diagnostics`), and DPAPI token protection (`ff-accounts`).
 
-## Remaining Open Decisions & Pending Manual Tests
+## Operator Sign-Off & Blocked Status Summary
 
-- **Pending Manual QA Checks (`Awaiting Operator` / `Blocked`):** Interactive Windows Narrator/NVDA walkthrough across all 9 views, physical `200%` Windows DPI display scaling layout verification, elevated PerMachine `verify_msi_permachine.ps1` execution in an Administrator UAC prompt (`Blocked`: `IS_ADMIN=False`), full continuous 2-hour `soak_2hour.ps1 -DurationMinutes 120` execution, and external OV/EV Authenticode code signing (`sign_release.ps1`; binaries currently `NotSigned`).
-- **Platform Constraints Documented in Phase 04A:** Commercial GMS (`Play Store`) distribution & ARM64-only protected games (`com.dts.freefireth`, `com.dts.freefiremax`) remain **Blocked** unless legally distributable ARM64 translation / native `x86_64` builds and authorized licensing are obtained.
+- **AWAITING OPERATOR:**
+  1. Live Windows **Narrator / NVDA** interactive traversal across all 9 views, dialogs, alerts, progressbars, pin nudging, and drawer Escape focus return.
+  2. Physical **200% Windows Display Scaling** visual inspection & off-Git screenshots across all 9 views (`1280x800` & `1024x680`).
+  3. Continuous **120-minute soak test** execution (`.\scripts\soak_2hour.ps1 -DurationMinutes 120`) and CSV/log review under `D:\Aakesh\Backups\soak-logs\`.
+- **BLOCKED:**
+  1. **Elevated PerMachine MSI Install / Launch / Reinstall / Uninstall:** Blocked on non-elevated shell (`IS_ADMINISTRATOR=False`; run `.\scripts\verify_msi_permachine.ps1` in an Administrator UAC prompt or clean Win11 x64 VM).
+  2. **Authenticode Code Signing:** Blocked on missing CA OV/EV code-signing certificate & Windows SDK `signtool.exe` (`NotSigned`).
+  3. **Commercial GMS & Free Fire / Free Fire MAX ARM64:** Blocked on missing authorized ARM64 translation & licensed Google Mobile Services.

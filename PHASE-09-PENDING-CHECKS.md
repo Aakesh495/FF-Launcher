@@ -3,43 +3,40 @@
 **Last Updated:** 2026-12-13  
 **Release Classification:** **RELEASE CANDIDATE** (`v0.1.0-rc`, pre-release)
 
-> Allowed Status Labels: `PASS`, `FAIL`, `PENDING`, `BLOCKED`, `NOT APPLICABLE`, `DOCUMENTED LIMITATION`. Operator sign-off summary also maps these into `Passed` / `Failed` / `Blocked` / `Awaiting Operator`. No check is marked `PASS` without direct execution evidence.
+> Allowed Status Labels: `PASSED`, `FAILED`, `BLOCKED`, `AWAITING OPERATOR`, `IN PROGRESS`. No manual check is marked `PASSED` without direct operator execution evidence.
 
 ---
 
 ## 1. Phase 09 Check Matrix
 
-| Check | Status | Priority | Evidence | Remaining Action |
+| Check | Status | Priority | Evidence & Log Locations | Command Executed / Remaining Action |
 |---|---|---|---|---|
-| **Automated 9-View UIA & Constrained Layout Audit** | `PASS` | High | [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) run across all 9 views + `1024x680` resize (`D:\Aakesh\Backups\uia-audit-latest.txt`): `0` unnamed controls, `0` clipped buttons (`UIA_AUDIT_TOTAL_FAILURES=0`) | None (automated prerequisite complete) |
-| **Narrator / NVDA Interactive Traversal** | `PENDING` *(Awaiting Operator)* | High | `Narrator.exe` verified present; UIA tree verified across all 9 views above | Perform live human keyboard + Windows Narrator / NVDA auditory traversal across all 9 views, dialogs, error/loading states |
-| **200% DPI Visual Scaling Layout** | `PENDING` *(Awaiting Operator)* | High | `App.tsx` `<header>` fixed with `min-h-14 flex-wrap gap-2 py-2`; `1024x680` UIA sweep (`Controls`, `Performance`, `FF Store`) passed with `clip=0`, `unnamed=0` | Set Windows Display Scale to `200%` manually, capture layout evidence across all 9 screens for clipping or overlap |
-| **PerMachine MSI Config Inspection & Checksum Gate** | `PASS` | High | `target\release\wix\x64\main.wxs` verified (`InstallScope="perMachine"`, `UpgradeCode="e6ca68d5-24bb-58c8-97ef-dd70f049a9f6"`, `ProgramFiles64Folder\FF Launcher`); non-elevated `msiexec /a` **PASSED** (`exit 0`); [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) `-CheckOnly` **PASSED** (`9,027,584` B, SHA-256 `30fbaa6a...`) | None (unprivileged verification complete) |
-| **Elevated PerMachine MSI Install / Upgrade / Uninstall** | `BLOCKED` *(Awaiting Operator)* | High | Current shell is non-elevated (`IS_ADMINISTRATOR=False`); [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) refuses non-elevated execution with exit `2` instead of bypassing UAC | Run `.\scripts\verify_msi_permachine.ps1` inside an elevated UAC Administrator prompt (or disposable Windows 11 VM) and provide exit code + logs |
-| **Repeatable Soak Harness Dry Run (`1` cycle)** | `PASS` | High | [soak_2hour.ps1](./scripts/soak_2hour.ps1) `-DurationMinutes 2 -MaxCycles 1` **PASSED** (`exit 0`, `61.73 s`, desktop WS `42.45 MB`, 17 crate tests + `phase07_performance_e2e` live WHPX passed, `emulator(pid=26280)` finished flushing cleanly at ~19s -> `stray=NONE`, DB SHA-256 unchanged `1FE8F611...`, CSV `soak-20261213-105615.csv`); prior `231.53 s` soak also passed | None (harness dry run complete) |
-| **Multi-Hour Extended Stability Soak (`>= 2h`)** | `PENDING` *(Awaiting Operator)* | High | Repeatable `120`-minute runner validated above | Execute `.\scripts\soak_2hour.ps1 -DurationMinutes 120` continuously for `>= 2` hours and review the generated CSV under `D:\Aakesh\Backups\soak-logs\` |
-| **Authenticode Code Signing & Script Readiness** | `PENDING` *(Awaiting Operator)* | Medium–High | [sign_release.ps1](./scripts/sign_release.ps1) `-CheckOnly` **PASSED** (`NotSigned` across `.exe`, `.msi`, `-setup.exe`; `0` certs; `signtool.exe` `NOT_INSTALLED`; refuses self-signed certs cleanly) | Obtain a legitimate OV/EV code-signing certificate + `signtool.exe` with operator approval and run `.\scripts\sign_release.ps1 -Thumbprint <SHA1>` |
-| **Android Runtime Provisioning Documentation** | `DOCUMENTED LIMITATION` | Medium | `README.md`, `COMPATIBILITY_MATRIX.md`, `THIRD-PARTY-NOTICES.md`, and `RELEASE_NOTES.md` document desktop-only installer scope, WHPX, AOSP 14 `x86_64`, `emulator.exe`/`adb.exe`, SHA-256 verification, and troubleshooting | Keep clean-PC first-time setup instructions validated against external runtime packages |
-| **Free Fire & Free Fire MAX Compatibility** | `DOCUMENTED LIMITATION` | High | `phase04_split_bundle` + `COMPATIBILITY_MATRIX.md` verify `ro.dalvik.vm.native.bridge=0` & zero GMS on pure `x86_64` AOSP 14; zero bypass of DRM/anti-cheat implemented | Never claim compatibility unless legitimate native `x86_64` / authorized ARM64 translation & GMS licensing are verified |
-| **NSIS Clean Silent Install / Launch / Uninstall** | `PASS` | High | Installed cleanly to `D:\Aakesh\TempTest\NSIS_RC` (`exit 0`), launched `FF Launcher` HWND (`641.2 ms`, `exit 0`), cleanly uninstalled (`exit 0`, `DIR_REMAINING=False`), user SQLite SHA-256 unchanged | Complete |
-| **Seven Live Integration Suites (`phase01`–`phase07`)** | `PASS` | High | All 7 suites executed individually and passed cleanly (`116.19 s`, `30.42 s`, `11.88 s`, `35.77 s`, `31.58 s`, `37.71 s`, `34.32 s`) | Complete |
-| **Final Code, Security & Cargo License Audit** | `PASS` | High | `cargo metadata` confirms all 12 crates inherit root proprietary [LICENSE](./LICENSE); `git rev-list --all` secret scan = `0` hits; `cargo fmt --check`, `cargo clippy` (`0` warnings), `cargo test` (`48` unit passed), `typecheck`, `build`, `tauri:build` all exited `0` | Complete |
+| **Automated 9-View UIA & `1024x680` Layout Audit** | `PASSED` | High | [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) ran all 18 UIA sweeps (9 views default `1280x800` + 9 views `1024x680` per [uia-audit-latest.txt](file:///D:/Aakesh/Backups/uia-audit-latest.txt)): `0` unnamed controls, `0` clipped buttons (`UIA_AUDIT_TOTAL_FAILURES=0`) | Executed `audit_uia_views.ps1 -ReportPath "D:\Aakesh\Backups\uia-audit-latest.txt"`; automated prerequisite complete |
+| **Narrator / NVDA Interactive Traversal** | `AWAITING OPERATOR` | High | `Narrator.exe` verified present; live UIA tree verified across all 9 views (`UIA_AUDIT_TOTAL_FAILURES=0`) | **Remaining:** Launch Narrator/NVDA manually and verify all 9 views, Skip link, `aria-current="page"`, alerts, progressbars, confirmations, pin nudging, Escape focus return (Runbook A) |
+| **200% DPI Visual Scaling Layout** | `AWAITING OPERATOR` | High | `App.tsx` `<header>` wraps (`min-h-14 flex-wrap gap-2 py-2`); `tauri.conf.json` `minWidth=1024,minHeight=680` audited cleanly across all 9 views (`clip=0`, `unnamed=0`) | **Remaining:** Set Windows Display Scale to `200%`, inspect all 9 views visually at `1280x800` & `1024x680`, and save screenshots outside Git (Runbook B) |
+| **PerMachine MSI Config Inspection & Preflight** | `PASSED` | High | [main.wxs](./target/release/wix/x64/main.wxs) verified (`InstallScope="perMachine"`, `UpgradeCode="e6ca68d5-24bb-58c8-97ef-dd70f049a9f6"`, `MajorUpgrade`, `ProgramFiles64Folder\FF Launcher`, WebView2 check); `msiexec /a` **PASSED** (`exit 0`); `-CheckOnly` **PASSED** (`9,027,584` B, SHA-256 `30FBAA6A...`) | Executed `verify_msi_permachine.ps1 -ExpectedSha256 "30fbaa6a..." -CheckOnly`; preflight complete |
+| **Elevated PerMachine MSI Install / Reinstall / Uninstall** | `BLOCKED` | High | Non-elevated shell (`IS_ADMINISTRATOR=False`); [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) checks Start Menu/Desktop shortcuts, install, launch, `/fa` repair, `/x` uninstall, and DB preservation, refusing unprivileged run cleanly with exit `2` | **Blocker:** Requires Administrator UAC elevation (or clean Win11 x64 VM). **Next:** Run `verify_msi_permachine.ps1` as Administrator & capture logs under `D:\Aakesh\Backups\msi-verification-logs\` (Runbook C) |
+| **Repeatable Soak Harness Dry Run (`1` cycle)** | `PASSED` | High | [soak_2hour.ps1](./scripts/soak_2hour.ps1) `-DurationMinutes 2 -MaxCycles 1` **PASSED** (`exit 0`, `57.56 s`, open `135.5 ms`, desktop WS `42.62 MB`, 17 crate tests + live WHPX `phase07_performance_e2e` passed, `emulator(pid=18340)` exited cleanly -> `stray=NONE`, DB SHA-256 unchanged `1FE8F611...`, CSV `soak-20261213-111328.csv`) | Executed `soak_2hour.ps1 -DurationMinutes 2 -MaxCycles 1`; PowerShell 5.1 runner validated |
+| **Multi-Hour Extended Stability Soak (`120` min)** | `AWAITING OPERATOR` | High | Unattended `120`-minute runner validated above (`soak_2hour.ps1`); dry-run is **not** counted as a 2h soak | **Remaining:** Run `soak_2hour.ps1 -DurationMinutes 120` uninterrupted for `>= 2` hours and review the generated CSV/log under `D:\Aakesh\Backups\soak-logs\` (Runbook D) |
+| **Authenticode Code Signing & Script Verification** | `BLOCKED` | Medium–High | [sign_release.ps1](./scripts/sign_release.ps1) `-CheckOnly` **PASSED** (`NotSigned` across `.exe`, `.msi`, `-setup.exe`; `0` certs; `signtool.exe` `NOT_INSTALLED`; rejects self-signed store certs & self-signed `.pfx`) | **Blocker:** Legitimate OV/EV certificate & Windows SDK `signtool.exe` unavailable. **Next:** Acquire approved CA certificate and run `sign_release.ps1` (Runbook E) |
+| **External Android Runtime Provisioning (Host Test PC)** | `PASSED` | Medium | Clean external WHPX + pure `x86_64` AOSP 14 image validated in `phase01`–`phase07`; installer cleanly scopes desktop launcher only (`README.md`, `COMPATIBILITY_MATRIX.md`) | Documented scope preserved cleanly |
+| **Free Fire & Free Fire MAX Compatibility** | `BLOCKED` | High | `phase04_split_bundle` + `COMPATIBILITY_MATRIX.md` verify `ro.dalvik.vm.native.bridge=0` & zero GMS on pure `x86_64` AOSP 14; incompatible ARM bundles rejected without bypassing DRM/anti-cheat | **Blocker:** Authorized ARM64 translation and licensed GMS unavailable; do not claim support |
+| **NSIS Clean Silent Install / Launch / Uninstall** | `PASSED` | High | Installed cleanly to `D:\Aakesh\TempTest\NSIS_RC` (`exit 0`), launched `FF Launcher` HWND (`641.2 ms`, `exit 0`), cleanly uninstalled (`exit 0`, `DIR_REMAINING=False`), user SQLite SHA-256 unchanged | Complete |
+| **Seven Live Integration Suites (`phase01`–`phase07`)** | `PASSED` | High | All 7 suites executed individually and passed cleanly (`116.19 s`, `30.42 s`, `11.88 s`, `35.77 s`, `31.58 s`, `37.71 s`, `34.32 s`) | Complete |
+| **Final Code, Security & Cargo License Audit** | `PASSED` | High | `cargo metadata` confirms proprietary [LICENSE](./LICENSE); `git rev-list --all` secret scan = `0` hits; `cargo fmt --check`, `cargo clippy` (`0` warnings), `cargo test --offline` (`48` unit passed), `bun run typecheck`, `bun run build`, `bun run tauri:build` all exited `0` | Preserved existing release hashes verified intact |
 
 ### Automated UIA Counts Across All 9 Views (`scripts/audit_uia_views.ps1`)
-| View | Total UIA Nodes | Buttons (Unnamed / Clipped) | Edits / Combos / Checks / Sliders (Unnamed) |
+| View | Total UIA Nodes (`Default` / `1024x680`) | Buttons (Unnamed / Clipped) | Edits / Combos / Checks / Sliders (Unnamed) |
 |---|---|---|---|
-| `Dashboard` | `201` | `17` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
-| `FF Store` | `120` | `21` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
-| `My Games` | `51` | `16` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
-| `Downloads` | `45` | `10` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
-| `Controls` | `139` | `44` (`0` / `0`) | `18` / `9` / `2` / `2` (`0`) |
-| `FF Runtime` | `149` | `19` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
-| `Performance` | `110` | `18` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
-| `Settings` | `75` | `14` (`0` / `0`) | `0` / `1` / `2` / `0` (`0`) |
-| `Account` | `54` | `11` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
-| `Controls@1024x680` | `139` | `44` (`0` / `0`) | `18` / `9` / `2` / `2` (`0`) |
-| `Performance@1024x680` | `117` | `18` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
-| `FF Store@1024x680` | `119` | `21` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
+| `Dashboard` | `201` / `201` | `17` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
+| `FF Store` | `120` / `120` | `21` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
+| `My Games` | `51` / `51` | `16` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
+| `Downloads` | `45` / `45` | `10` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
+| `Controls` | `139` / `139` | `44` (`0` / `0`) | `18` / `9` / `2` / `2` (`0`) |
+| `FF Runtime` | `149` / `149` | `19` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
+| `Performance` | `110` / `110` | `18` (`0` / `0`) | `0` / `0` / `0` / `0` (`0`) |
+| `Settings` | `75` / `75` | `14` (`0` / `0`) | `0` / `1` / `2` / `0` (`0`) |
+| `Account` | `54` / `54` | `11` (`0` / `0`) | `1` / `0` / `0` / `0` (`0`) |
 
 ---
 

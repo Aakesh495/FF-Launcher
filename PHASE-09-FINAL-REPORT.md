@@ -1,6 +1,6 @@
 # FF Launcher — Phase 09 Final Verification Report
 
-**Date:** 2026-12-12  
+**Date:** 2026-12-13  
 **Classification:** **RELEASE CANDIDATE**
 
 ---
@@ -38,45 +38,45 @@
 
 | Suite | Command | Result & Duration | Observed Highlights |
 |---|---|---|---|
-| `phase01_runtime_e2e` | `cargo.exe test -p ff-launcher-desktop --test phase01_runtime_e2e --offline -- --ignored --nocapture` | **PASS** (`116.19 s`, re-run `125.62 s`) | Pure 64-bit AOSP 14 WHPX + `AMD Radeon OpenGL ES 3.1`, sustained APK launch (`pid=2058` / `2009`), restart persistence, crash recovery, uninstall |
-| `phase02_display_fullscreen` | `... --test phase02_display_fullscreen ...` | **PASS** (`30.42 s`) | Qt display focus & borderless fullscreen toggle |
-| `phase03_store_download` | `... --test phase03_store_download ...` | **PASS** (`11.88 s`, re-run `9.58 s`) | Live F-Droid HTTPS `12,774,751` B, SHA-256 verified, ABIs verified |
-| `phase04_split_bundle` | `... --test phase04_split_bundle ...` | **PASS** (`35.77 s`) | `.xapk` split bundle + OBB deploy (`pid=2067`), honest `arm_block=true` |
-| `phase05_controls_e2e` | `... --test phase05_controls_e2e ...` | **PASS** (`31.58 s`) | Persistent QMP `key_us=5373`, `tap_us=6235`, `1600x900@280dpi`, fullscreen |
-| `phase06_my_games_e2e` | `... --test phase06_my_games_e2e ...` | **PASS** (`37.71 s`) | `batched_sync_ms=1609`, `running_pid=Some(2069)`, `uninstall_sync=ok` |
-| `phase07_performance_e2e` | `... --test phase07_performance_e2e ...` | **PASS** (`34.32 s`, re-run `36.23 s`) | 4 profiles + `8vCPU/7855MB/90fps` clamping, `telemetry_probe_ms=224.92–252.60`, live VM WS/commit |
+| `phase01_runtime_e2e` | `cargo.exe test -p ff-launcher-desktop --test phase01_runtime_e2e --offline -- --ignored --nocapture` | **PASSED** (`116.19 s`, re-run `125.62 s`) | Pure 64-bit AOSP 14 WHPX + `AMD Radeon OpenGL ES 3.1`, sustained APK launch (`pid=2058` / `2009`), restart persistence, crash recovery, uninstall |
+| `phase02_display_fullscreen` | `... --test phase02_display_fullscreen ...` | **PASSED** (`30.42 s`) | Qt display focus & borderless fullscreen toggle |
+| `phase03_store_download` | `... --test phase03_store_download ...` | **PASSED** (`11.88 s`, re-run `9.58 s`) | Live F-Droid HTTPS `12,774,751` B, SHA-256 verified, ABIs verified |
+| `phase04_split_bundle` | `... --test phase04_split_bundle ...` | **PASSED** (`35.77 s`) | `.xapk` split bundle + OBB deploy (`pid=2067`), honest `arm_block=true` |
+| `phase05_controls_e2e` | `... --test phase05_controls_e2e ...` | **PASSED** (`31.58 s`) | Persistent QMP `key_us=5373`, `tap_us=6235`, `1600x900@280dpi`, fullscreen |
+| `phase06_my_games_e2e` | `... --test phase06_my_games_e2e ...` | **PASSED** (`37.71 s`) | `batched_sync_ms=1609`, `running_pid=Some(2069)`, `uninstall_sync=ok` |
+| `phase07_performance_e2e` | `... --test phase07_performance_e2e ...` | **PASSED** (`34.32 s`, re-run `36.23 s`) | 4 profiles + `8vCPU/7855MB/90fps` clamping, `telemetry_probe_ms=224.92–252.60`, live VM WS/commit |
 
 ---
 
 ## 5. Android End-to-End Lifecycle & Installers
 
 - **Android E2E Workflow:** Verified WHPX boot, QMP, ADB `device`, HTTPS Store fetch, SHA-256 check, streaming APK/XAPK/OBB inspection, installation, launch, force-stop, uninstall, and clean `reboot -p` shutdown across `phase01`/`03`/`04`/`06` (`0` lingering `qemu-system-x86_64*` or `emulator*` processes after completion).
-- **NSIS Clean Silent Install / Launch / Uninstall (`D:\Aakesh\TempTest\NSIS_RC`):** **PASS** — install `/S` (`exit 0`), installed launch (`641.2 ms` to visible `FF Launcher` HWND, WS `42.41 MB`, Tree WS `400.34 MB`, `exit 0`), uninstall `/S` (`exit 0`, `DIR_REMAINING=False`), user SQLite DB SHA-256 unchanged (`1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`).
-- **MSI Verification (`FF Launcher_0.1.0_x64_en-US.msi`):** Non-elevated `msiexec /a` extraction & integrity check **PASS** (`exit 0`, `EXTRACTED_EXE_COUNT=1`).
-- **Elevated PerMachine MSI Install / Upgrade / Uninstall:** **BLOCKED / PENDING** (`IS_ADMIN=False`; `main.wxs` sets `InstallScope="perMachine"` into `ProgramFiles64Folder\FF Launcher` requiring Administrator UAC elevation or a disposable VM — see [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+- **NSIS Clean Silent Install / Launch / Uninstall (`D:\Aakesh\TempTest\NSIS_RC`):** **PASSED** — install `/S` (`exit 0`), installed launch (`641.2 ms` to visible `FF Launcher` HWND, WS `42.41 MB`, Tree WS `400.34 MB`, `exit 0`), uninstall `/S` (`exit 0`, `DIR_REMAINING=False`), user SQLite DB SHA-256 unchanged (`1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`).
+- **MSI Verification (`FF Launcher_0.1.0_x64_en-US.msi`):** Non-elevated `msiexec /a` extraction & WiX `main.wxs` PerMachine/shortcut/WebView2 audit **PASSED** (`exit 0`, `EXTRACTED_EXE_COUNT=1`).
+- **Elevated PerMachine MSI Install / Reinstall / Uninstall:** **BLOCKED** *(Administrator UAC required)* — `IS_ADMINISTRATOR=False`; [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) ready for elevated execution (`msi_install.log`, `msi_reinstall_repair.log`, `msi_uninstall.log` under `D:\Aakesh\Backups\msi-verification-logs\`).
 
 ---
 
 ## 6. Accessibility, 200% DPI, Stability Soak & Authenticode
 
 - **Accessibility & UIA Verification:**
-  - Automated live Windows UI Automation inspection (`System.Windows.Automation`) via [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) across all 9 views (`Dashboard` 201, `FF Store` 120, `My Games` 51, `Downloads` 45, `Controls` 139, `FF Runtime` 149, `Performance` 110, `Settings` 75, `Account` 54) + constrained `1024x680` resize passes: **PASS** (`0` unnamed or clipped interactive controls across every view). Code-level WCAG 2.2 AA fixes (`skip link`, drawer focus restore, `<label htmlFor>`, `aria-live` / `role="alert"`, Arrow-key pin nudging, `0` low-contrast `zinc-500/600` classes) verified.
-  - **Windows Narrator / NVDA Live Traversal:** **PENDING** *(Awaiting Operator)* (manual auditory screen-reader walk-through required; runbook documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+  - Automated live Windows UI Automation inspection via [audit_uia_views.ps1](./scripts/audit_uia_views.ps1) across all 18 sweeps (all 9 views at default `1280x800` + all 9 views at minimum `1024x680`; [uia-audit-latest.txt](file:///D:/Aakesh/Backups/uia-audit-latest.txt)): **PASSED** (`0` unnamed or clipped interactive controls across every view). Code-level WCAG 2.2 AA fixes (`skip link`, drawer focus restore, `<label htmlFor>`, `aria-live` / `role="alert"`, Arrow-key pin nudging, `0` low-contrast `zinc-500/600` classes) verified.
+  - **Windows Narrator / NVDA Live Traversal:** **AWAITING OPERATOR** (manual auditory screen-reader walk-through required; runbook documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
 - **200% DPI Verification:**
-  - Fixed `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`) so header pills wrap cleanly at `512–640 CSS px` viewports; automated `1024x680` UIA checks (`Controls`, `Performance`, `FF Store`) reported `clip=0`.
-  - **Physical 200% OS DPI Display Scaling Check:** **PENDING** *(Awaiting Operator)* (live OS scaling visual/screenshot check pending in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+  - Fixed `App.tsx` `<header>` (`min-h-14 flex-wrap gap-2 py-2`); all 9 views passed constrained `1024x680` UIA resize checks (`clip=0`).
+  - **Physical 200% OS DPI Display Scaling Check:** **AWAITING OPERATOR** (live OS scaling visual/screenshot check pending in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
 - **Stability & Soak Test (`soak_2hour.ps1` & `soak_phase09.ps1`):**
-  - **Short-Duration Multi-Cycle Automated Soak (`231.53 s` = `3m 51s`):** **PASS** — `10` consecutive desktop open/close cycles including `2` active-startup rapid closes (`open 432.4–2092.2 ms`, desktop WS steady at `36.97–41.95 MB`, zero leaks, `exit 0`), Store/Downloader/APK/DB crate tests (`17` passed), `phase01` (4 VM boot/crash cycles), `phase03`, `phase07`, `db_preserved=True`, zero leftover VM processes after exit.
-  - **Repeatable 2-Hour Runner Dry Run (`soak_2hour.ps1 -DurationMinutes 2 -MaxCycles 1`):** **PASS** (`61.73 s`, `exit 0`, WS `42.45 MB`, 17 crate tests + `phase07_performance_e2e`, `stray=NONE`, CSV `soak-20261213-105615.csv`).
-  - **Extended Multi-Hour Soak (`>= 2h`):** **PENDING** *(Awaiting Operator)* (`.\scripts\soak_2hour.ps1 -DurationMinutes 120` prepared; never fabricated).
-- **Authenticode Code Signing Status:** **`NotSigned`** (**PENDING** *(Awaiting Operator)*) — [sign_release.ps1](./scripts/sign_release.ps1) `-CheckOnly` reports `0` code-signing certificates in `CurrentUser\My` / `LocalMachine\My`, `signtool.exe` not installed, zero fake publisher identities or self-signed cert workarounds. Signing procedure documented in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md).
+  - **Short-Duration Multi-Cycle Automated Soak (`231.53 s` = `3m 51s`):** **PASSED** — `10` consecutive desktop open/close cycles including `2` active-startup rapid closes (`open 432.4–2092.2 ms`, desktop WS steady at `36.97–41.95 MB`, zero leaks, `exit 0`), Store/Downloader/APK/DB crate tests (`17` passed), `phase01` (4 VM boot/crash cycles), `phase03`, `phase07`, `db_preserved=True`, zero leftover VM processes after exit.
+  - **Repeatable 2-Hour Runner Dry Run (`soak_2hour.ps1 -DurationMinutes 2 -MaxCycles 1`):** **PASSED** (`57.56 s`, `exit 0`, open `135.5 ms`, WS `42.62 MB`, 17 crate tests + `phase07_performance_e2e`, `stray=NONE`, CSV `soak-20261213-111328.csv`).
+  - **Extended 120-Minute Soak (`>= 2h`):** **AWAITING OPERATOR** (`.\scripts\soak_2hour.ps1 -DurationMinutes 120` prepared; dry-run never treated as 2-hour proof).
+- **Authenticode Code Signing Status:** **`NotSigned`** (**BLOCKED** — `0` code-signing certificates in `CurrentUser\My` / `LocalMachine\My`, `signtool.exe` `NOT_INSTALLED`; [sign_release.ps1](./scripts/sign_release.ps1) validates store & PFX certs and refuses self-signed certificates).
 
 ---
 
 ## 7. Android Provisioning & Free Fire Compatibility Limitations
 
-- **Runtime Provisioning Scope (`DOCUMENTED LIMITATION`):** Desktop installers ship the launcher UI & Rust engine only (`README.md`, `COMPATIBILITY_MATRIX.md`, `THIRD-PARTY-NOTICES.md`, `RELEASE_NOTES.md`). Users must separately enable WHPX and provision `emulator.exe`, `adb.exe`, and pure 64-bit AOSP 14 (`x86_64`) system images under `%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64` with SHA-256 verification.
-- **Free Fire & Free Fire MAX (`DOCUMENTED LIMITATION`):**
+- **Runtime Provisioning Scope (`PASSED` — Documented External Scope):** Desktop installers ship the launcher UI & Rust engine only (`README.md`, `COMPATIBILITY_MATRIX.md`, `THIRD-PARTY-NOTICES.md`, `RELEASE_NOTES.md`). Users must separately enable WHPX and provision `emulator.exe`, `adb.exe`, and pure 64-bit AOSP 14 (`x86_64`) system images under `%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64` with SHA-256 verification.
+- **Free Fire & Free Fire MAX (`BLOCKED`):**
   - *Unsupported architecture:* `armeabi-v7a`/`arm64-v8a` only vs `x86_64`-only guest runtime.
   - *Missing dependencies:* `ro.dalvik.vm.native.bridge=0` (no proprietary ARM bridge) and zero GMS / Play Integrity.
   - *Confirmed guardrail:* Incompatible ARM bundles are rejected upfront by inspection.
@@ -88,13 +88,13 @@
 
 | Check / Build Command | Exit Code | Result | Observed Details |
 |---|---|---|---|
-| `bun run typecheck` | `0` | **PASS** | `tsc -b --noEmit` |
-| `bun run build` | `0` | **PASS** | `3.60 s`, `1612` modules transformed (`StoreView` `17.68 kB`, `PerformanceView` `16.10 kB`, `ControlsView` `21.35 kB`, `RuntimeView` `6.23 kB`) |
-| `cargo fmt --all -- --check` | `0` | **PASS** | Zero diffs |
-| `cargo clippy --workspace --all-targets --offline` | `0` | **PASS** | `0` warnings across all 12 crates & test targets |
-| `cargo test --workspace --offline` | `0` | **PASS** | `48` unit tests passed (`0` failed); `7` `#[ignore]` live suites executed separately |
-| `bun run tauri:build` | `0` | **PASS** | `41.82 s` release compile; produced `.exe`, `.msi`, and `-setup.exe` |
-| Cold / Warm Release Desktop Open | `0` | **PASS** | Cold `187 ms` (`42.39 MB` main / `390.49 MB` tree WS); Warm `76.8 ms` (`42.62 MB` main / `392.07 MB` tree WS) |
+| `bun run typecheck` | `0` | **PASSED** | `tsc -b --noEmit` (re-verified `2026-12-13`) |
+| `bun run build` | `0` | **PASSED** | `3.88 s`, `1612` modules transformed (re-verified `2026-12-13`) |
+| `cargo fmt --all -- --check` | `0` | **PASSED** | Zero diffs (re-verified `2026-12-13`) |
+| `cargo clippy --workspace --all-targets --offline` | `0` | **PASSED** | `0` warnings across all 12 crates & test targets (re-verified `2026-12-13`) |
+| `cargo test --workspace --offline` | `0` | **PASSED** | `48` unit tests passed (`0` failed); `7` `#[ignore]` live suites executed separately (re-verified `2026-12-13`) |
+| `bun run tauri:build` | `0` | **PASSED** | Preserved `v0.1.0-rc` release compile; hashes re-verified intact `2026-12-13` |
+| Cold / Warm Release Desktop Open | `0` | **PASSED** | Cold `187 ms` (`42.39 MB` main / `390.49 MB` tree WS); Warm `76.8 ms` (`42.62 MB` main / `392.07 MB` tree WS) |
 
 | Release Artifact (`release/v0.1.0-rc/`) | Size | SHA-256 | Signed |
 |---|---|---|---|
@@ -106,5 +106,5 @@
 
 ## 9. Outstanding Issues & Final Classification
 
-- **Outstanding Manual / External Items (Tracked in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)):** Live Windows Narrator/NVDA walkthrough, 200% OS DPI screenshot check, elevated PerMachine MSI install/upgrade/uninstall test, multi-hour soak (`>= 2h`), and Authenticode certificate signing.
-- **Final Readiness Classification:** **RELEASE CANDIDATE** — Core automated QA, all 7 live WHPX/HTTPS integration suites, clean NSIS install/uninstall, `231.53 s` soak stability, proprietary licensing reconciliation, security audit, and RC installer generation passed with verified evidence, while manual assistive-tech, 200% DPI, elevated MSI, multi-hour soak, and code-signing checks remain pending as non-blocking pre-release gates.
+- **Awaiting Operator / Blocked Sign-Off Gates (Tracked in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)):** Live Windows Narrator/NVDA walkthrough (`AWAITING OPERATOR`), 200% OS DPI visual layout check (`AWAITING OPERATOR`), 120-minute soak test (`AWAITING OPERATOR`), elevated PerMachine MSI install/upgrade/uninstall test (`BLOCKED` on Administrator elevation), and Authenticode certificate signing (`BLOCKED` on OV/EV certificate & `signtool.exe`).
+- **Final Readiness Classification:** **RELEASE CANDIDATE** — Core automated QA, all 7 live WHPX/HTTPS integration suites, clean NSIS install/uninstall, 18-pass UIA audit, repeatable soak dry runs (`231.53 s` + `57.56 s`), proprietary licensing reconciliation, security audit, and preserved RC installers passed with verified evidence, while manual assistive-tech, 200% DPI, 120-minute soak, elevated PerMachine MSI, and code-signing gates remain `AWAITING OPERATOR` / `BLOCKED`.
