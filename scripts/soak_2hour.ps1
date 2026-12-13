@@ -6,10 +6,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$exePath = "D:\Aakesh\H-Launcher\target\release\ff-launcher-desktop.exe"
+$root = Split-Path -Parent $PSScriptRoot
+$exePath = Join-Path $root "target\release\ff-launcher-desktop.exe"
 $dbPath = "$env:LOCALAPPDATA\FFLauncher\data\ff_launcher.sqlite"
 $cargo = "C:\Users\aakes\.rustup\toolchains\stable-x86_64-pc-windows-gnu\bin\cargo.exe"
 
+if (-not (Test-Path (Join-Path $root "Cargo.toml"))) { throw "Missing Cargo.toml under repo root: $root" }
 if (-not (Test-Path $exePath)) { throw "Missing release exe: $exePath" }
 if (-not (Test-Path $cargo)) { throw "Missing cargo.exe at: $cargo" }
 
