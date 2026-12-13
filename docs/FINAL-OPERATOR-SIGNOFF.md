@@ -184,8 +184,8 @@ Fill in the `Status`, `Evidence / Log File`, and `Notes` columns after running e
 |---|---|---|---|
 | **1. Windows Narrator / NVDA Traversal (All 9 Views)** | `PENDING` | *Narrator/NVDA notes or Speech Viewer excerpt* | |
 | **2. 200% Windows Display Scaling (`1280x800` & `1024x680`)** | `PENDING` | `D:\Aakesh\Backups\dpi-200-evidence\*.png` | |
-| **3a. Elevated PerMachine MSI (`install / launch / repair / uninstall`)** | `PENDING` | `D:\Aakesh\Backups\msi-verification-logs\` | |
+| **3a. Elevated PerMachine MSI (`install / launch / repair / uninstall`)** | `PASS` | [msi-verification-logs](file:///D:/Aakesh/Backups/msi-verification-logs/) | `IS_ADMINISTRATOR=True`: install/launch/reinstall/uninstall exit `0`, shortcuts verified/cleaned, `DB_PRESERVED=True` (`1FE8F611...`), `PERMACHINE_MSI_ALL_CHECKS=PASS` |
 | **3b. MSI Upgrade Over Existing Prior Version** | `PENDING` | *Requires prior-version baseline MSI* | |
-| **4. Continuous 120-Minute Soak Test (`soak_2hour.ps1`)** | `PENDING` | `D:\Aakesh\Backups\soak-logs\soak-*.csv` & `.log` | |
+| **4. Continuous 120-Minute Soak Test (`soak_2hour.ps1`)** | `PENDING` | [soak-20261213-114111.csv](file:///D:/Aakesh/Backups/soak-logs/soak-20261213-114111.csv) & `.log` | Active run completed `28` cycles (`1565.6 s` / ~`26.1 min` elapsed so far, `0` errors); awaiting full `7200 s` completion |
 | **5. Production Authenticode Signing (`OV/EV + signtool.exe`)** | `BLOCKED` | *Blocked: no CA OV/EV cert or `signtool.exe` installed (`NotSigned`)* | Requires CA OV/EV certificate & Windows SDK Signing Tools |
 | **6. Free Fire / Free Fire MAX & Google Play Integration** | `DOCUMENTED LIMITATION` | *Blocked / Documented Limitation: ARM64-only app vs pure `x86_64` AOSP 14 (`ro.dalvik.vm.native.bridge=0`), zero GMS* | Requires authorized ARM64 translation & licensed GMS |
