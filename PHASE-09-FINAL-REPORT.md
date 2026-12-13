@@ -53,7 +53,7 @@
 - **Android E2E Workflow:** Verified WHPX boot, QMP, ADB `device`, HTTPS Store fetch, SHA-256 check, streaming APK/XAPK/OBB inspection, installation, launch, force-stop, uninstall, and clean `reboot -p` shutdown across `phase01`/`03`/`04`/`06` (`0` lingering `qemu-system-x86_64*` or `emulator*` processes after completion).
 - **NSIS Clean Silent Install / Launch / Uninstall (`D:\Aakesh\TempTest\NSIS_RC`):** **PASSED** — install `/S` (`exit 0`), installed launch (`641.2 ms` to visible `FF Launcher` HWND, WS `42.41 MB`, Tree WS `400.34 MB`, `exit 0`), uninstall `/S` (`exit 0`, `DIR_REMAINING=False`), user SQLite DB SHA-256 unchanged (`1FE8F6113488865C546D2FAA55B21482662CE4BE19D4F505EEEFA09BC3131489`).
 - **MSI Verification (`FF Launcher_0.1.0_x64_en-US.msi`):** Non-elevated `msiexec /a` extraction & WiX `main.wxs` PerMachine/shortcut/WebView2 audit **PASSED** (`exit 0`, `EXTRACTED_EXE_COUNT=1`).
-- **Elevated PerMachine MSI Install / Reinstall / Uninstall:** **BLOCKED** *(Administrator UAC required)* — `IS_ADMINISTRATOR=False`; [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) ready for elevated execution (`msi_install.log`, `msi_reinstall_repair.log`, `msi_uninstall.log` under `D:\Aakesh\Backups\msi-verification-logs\`).
+- **Elevated PerMachine MSI Install / Upgrade / Reinstall / Uninstall:** **AWAITING OPERATOR** *(Administrator UAC required)* — `IS_ADMINISTRATOR=False`; [verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) ready for elevated execution (`msi_install.log`, `msi_reinstall_repair.log`, `msi_uninstall.log` under `D:\Aakesh\Backups\msi-verification-logs\`).
 
 ---
 
@@ -73,12 +73,14 @@
 
 ---
 
-## 7. Android Provisioning & Free Fire Compatibility Limitations
+## 7. Android Runtime, Provisioning & Game Compatibility Breakdown
 
+- **Tested and Passed (`PASSED` on host test PC):** QEMU/WHPX `gfxstream` startup (`emulator.exe` v37.4.3.0), AOSP 14 pure `x86_64` boot (`sys.boot_completed=1`, `ro.zygote=zygote64`, `ro.product.cpu.abi=x86_64`), ADB serial discovery & shell/package checks, APK & `.xapk`/OBB inspection + confirmation-gated installation, sustained app launch (`pid`), clean `reboot -p` shutdown, and forced-crash recovery (`phase01`–`phase07`).
+- **Implemented / Not Tested in AOSP 14 E2E Suites:** Guest outbound networking (`SLIRP` `user,id=net0` / `.avd/config.ini` `runtime.network.speed=full`) is configured in [ff-vm-manager](./crates/ff-vm-manager/src/lib.rs), but outbound DNS/HTTP connectivity inside the Android 14 `gfxstream` guest was not directly probed by `phase01`–`phase07` (Store downloads execute over HTTPS on the Windows host).
 - **Runtime Provisioning Scope (`PASSED` — Documented External Scope):** Desktop installers ship the launcher UI & Rust engine only (`README.md`, `COMPATIBILITY_MATRIX.md`, `THIRD-PARTY-NOTICES.md`, `RELEASE_NOTES.md`). Users must separately enable WHPX and provision `emulator.exe`, `adb.exe`, and pure 64-bit AOSP 14 (`x86_64`) system images under `%LOCALAPPDATA%\FFLauncher\runtimes\android-14-x86_64` with SHA-256 verification.
 - **Free Fire & Free Fire MAX (`BLOCKED`):**
   - *Unsupported architecture:* `armeabi-v7a`/`arm64-v8a` only vs `x86_64`-only guest runtime.
-  - *Missing dependencies:* `ro.dalvik.vm.native.bridge=0` (no proprietary ARM bridge) and zero GMS / Play Integrity.
+  - *Missing dependencies:* `ro.dalvik.vm.native.bridge=0` (no proprietary ARM bridge) and zero licensed GMS / Play Integrity.
   - *Confirmed guardrail:* Incompatible ARM bundles are rejected upfront by inspection.
   - *Untested compatibility:* Actual runtime execution is untested without authorized ARM translation & GMS; no anti-cheat, DRM, or licensing bypass is implemented.
 
@@ -106,5 +108,5 @@
 
 ## 9. Outstanding Issues & Final Classification
 
-- **Awaiting Operator / Blocked Sign-Off Gates (Tracked in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)):** Live Windows Narrator/NVDA walkthrough (`AWAITING OPERATOR`), 200% OS DPI visual layout check (`AWAITING OPERATOR`), 120-minute soak test (`AWAITING OPERATOR`), elevated PerMachine MSI install/upgrade/uninstall test (`BLOCKED` on Administrator elevation), and Authenticode certificate signing (`BLOCKED` on OV/EV certificate & `signtool.exe`).
+- **Awaiting Operator / Blocked Sign-Off Gates (Tracked in [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)):** Live Windows Narrator/NVDA walkthrough (`AWAITING OPERATOR`), 200% OS DPI visual layout check (`AWAITING OPERATOR`), elevated PerMachine MSI install/upgrade/reinstall/uninstall (`AWAITING OPERATOR` — requires Administrator UAC prompt or clean Win11 VM), 120-minute soak test (`AWAITING OPERATOR`), Authenticode certificate signing (`BLOCKED` — OV/EV certificate & `signtool.exe` unavailable), and Free Fire / GMS compatibility (`BLOCKED` — authorized ARM64 translation & GMS licensing unavailable).
 - **Final Readiness Classification:** **RELEASE CANDIDATE** — Core automated QA, all 7 live WHPX/HTTPS integration suites, clean NSIS install/uninstall, 18-pass UIA audit, repeatable soak dry runs (`231.53 s` + `57.56 s`), proprietary licensing reconciliation, security audit, and preserved RC installers passed with verified evidence, while manual assistive-tech, 200% DPI, 120-minute soak, elevated PerMachine MSI, and code-signing gates remain `AWAITING OPERATOR` / `BLOCKED`.
