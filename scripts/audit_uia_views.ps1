@@ -41,6 +41,7 @@ public class FfUiaAuditWin {
 
 Stop-Process -Name "ff-launcher-desktop" -Force -ErrorAction SilentlyContinue
 $proc = Start-Process -FilePath $ExePath -PassThru
+$null = $proc.Handle
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $hwnd = [IntPtr]::Zero
 while ($hwnd -eq [IntPtr]::Zero -and -not $proc.HasExited -and $sw.ElapsedMilliseconds -lt 15000) {
@@ -93,6 +94,7 @@ function Audit-CurrentView([string]$label) {
     Write-Host $summary
 }
 
+try {
 $navViews = @("Dashboard", "FF Store", "My Games", "Downloads", "Controls", "FF Runtime", "Performance", "Settings", "Account")
 foreach ($v in $navViews) {
     $btnsNow = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
@@ -107,21 +109,26 @@ foreach ($v in $navViews) {
     Audit-CurrentView $v
 }
 
-# Switch back to Controls and Performance at constrained narrow geometry (1024x680)
+# Switch to Tauri minimum window geometry (1024x680 per tauri.conf.json) across ALL 9 views
 [void][FfUiaAuditWin]::MoveWindow($hwnd, 40, 40, 1024, 680, $true)
-foreach ($narrowView in @("Controls", "Performance", "FF Store")) {
+foreach ($narrowView in $navViews) {
     $btnsNow = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
     $target = $btnsNow | Where-Object { $_.Current.Name -like "$narrowView*" } | Select-Object -First 1
     if ($target) {
         $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        Start-Sleep -Milliseconds 700
+        Start-Sleep -Milliseconds 650
         Audit-CurrentView "$narrowView@1024x680"
+    } else {
+        $script:failures++
+        $lines.Add("NARROW_NAV_MISSING [$narrowView@1024x680]")
+        Write-Host "VIEW=$narrowView@1024x680 NAV_MISSING"
     }
 }
-
-[FfUiaAuditWin]::Close($hwnd)
-$proc.WaitForExit(5000) | Out-Null
-if (-not $proc.HasExited) { $proc.Kill() }
+} finally {
+    [FfUiaAuditWin]::Close($hwnd)
+    $proc.WaitForExit(5000) | Out-Null
+    if (-not $proc.HasExited) { $proc.Kill() }
+}
 
 if (-not [string]::IsNullOrWhiteSpace($ReportPath)) {
     $parent = Split-Path -Parent $ReportPath

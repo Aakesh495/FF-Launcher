@@ -65,13 +65,22 @@ if (-not [string]::IsNullOrWhiteSpace($Thumbprint)) {
 } else {
     if (-not (Test-Path $PfxPath)) { throw "PFX file not found: $PfxPath" }
     $secPass = Read-Host -Prompt "Enter PFX password" -AsSecureString
+    $pfxCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($PfxPath, $secPass)
+    if ($pfxCert.Subject -eq $pfxCert.Issuer) {
+        throw "Refusing self-signed PFX certificate ($($pfxCert.Subject)). Production release requires an accredited CA Authenticode certificate."
+    }
     $plainPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secPass))
     try {
         foreach ($t in $targets) {
-            & $signtool sign /fd SHA256 /tr $TimestampServer /td SHA256 /f $PfxPath /p $plainPass $t
-            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed on $t" }
-            & $signtool verify /pa /all $t
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed on $t" }
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                & $signtool sign /fd SHA256 /tr $TimestampServer /td SHA256 /f $PfxPath /p $plainPass $t
+                $sRc = $LASTEXITCODE
+                if ($sRc -eq 0) { & $signtool verify /pa /all $t; $vRc = $LASTEXITCODE } else { $vRc = 1 }
+            } finally { $ErrorActionPreference = $prevEap }
+            if ($sRc -ne 0) { throw "signtool sign failed on $t" }
+            if ($vRc -ne 0) { throw "signtool verify failed on $t" }
         }
     } finally {
         $plainPass = $null

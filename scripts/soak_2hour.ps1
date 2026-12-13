@@ -68,6 +68,7 @@ while ($swTotal.Elapsed.TotalSeconds -lt $targetSeconds) {
     # 1. Desktop start/settle/WM_CLOSE cycle
     $swOpen = [System.Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $exePath -PassThru
+    $null = $p.Handle
     $hwnd = [IntPtr]::Zero
     while ($hwnd -eq [IntPtr]::Zero -and -not $p.HasExited -and $swOpen.ElapsedMilliseconds -lt 15000) {
         Start-Sleep -Milliseconds 50

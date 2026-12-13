@@ -46,12 +46,18 @@ $reinstallLog = Join-Path $LogDir "msi_reinstall_repair.log"
 $uninstallLog = Join-Path $LogDir "msi_uninstall.log"
 
 $targetExe = "${env:ProgramFiles}\FF Launcher\ff-launcher-desktop.exe"
+$startMenuShortcut = "${env:ProgramData}\Microsoft\Windows\Start Menu\Programs\FF Launcher\FF Launcher.lnk"
+$publicDesktopShortcut = "${env:PUBLIC}\Desktop\FF Launcher.lnk"
+$userDesktopShortcut = "${env:USERPROFILE}\Desktop\FF Launcher.lnk"
 
 Write-Host "1. Running elevated PerMachine MSI installation..."
 $p1 = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i", "`"$MsiPath`"", "/qn", "/l*v", "`"$installLog`"" -Wait -PassThru
 if ($p1.ExitCode -ne 0) { throw "MSI install failed with exit code $($p1.ExitCode). See $installLog" }
 if (-not (Test-Path $targetExe)) { throw "Expected installed binary missing at $targetExe" }
-Write-Host "MSI_INSTALL=PASS (exit=0, exe=$targetExe)"
+$hasStartMenu = Test-Path $startMenuShortcut
+$hasDesktop = (Test-Path $publicDesktopShortcut) -or (Test-Path $userDesktopShortcut)
+if (-not $hasStartMenu) { throw "Expected Start Menu shortcut missing: $startMenuShortcut" }
+Write-Host "MSI_INSTALL=PASS (exit=0, exe=$targetExe, start_menu=$hasStartMenu, desktop_shortcut=$hasDesktop)"
 
 Write-Host "2. Testing installed application launch & database init..."
 $appProc = Start-Process -FilePath $targetExe -PassThru
@@ -59,18 +65,21 @@ Start-Sleep -Seconds 4
 $appProc.Refresh()
 if ($appProc.HasExited) { throw "Installed app exited unexpectedly: $($appProc.ExitCode)" }
 Stop-Process -Id $appProc.Id -Force -ErrorAction SilentlyContinue
+$null = $appProc.WaitForExit(5000)
+Start-Sleep -Seconds 2
 Write-Host "MSI_LAUNCH=PASS"
 
 Write-Host "3. Testing MSI reinstall/repair parity..."
 $p2 = Start-Process -FilePath "msiexec.exe" -ArgumentList "/fa", "`"$MsiPath`"", "/qn", "/l*v", "`"$reinstallLog`"" -Wait -PassThru
-if ($p2.ExitCode -ne 0) { throw "MSI reinstall/repair failed with exit code $($p2.ExitCode)" }
+if ($p2.ExitCode -ne 0) { throw "MSI reinstall/repair failed with exit code $($p2.ExitCode). See $reinstallLog" }
 Write-Host "MSI_REINSTALL=PASS (exit=0)"
 
 Write-Host "4. Testing elevated PerMachine MSI uninstallation..."
 $p3 = Start-Process -FilePath "msiexec.exe" -ArgumentList "/x", "`"$MsiPath`"", "/qn", "/l*v", "`"$uninstallLog`"" -Wait -PassThru
 if ($p3.ExitCode -ne 0) { throw "MSI uninstall failed with exit code $($p3.ExitCode). See $uninstallLog" }
 if (Test-Path $targetExe) { throw "Binary still present after MSI uninstall: $targetExe" }
-Write-Host "MSI_UNINSTALL=PASS (exit=0, cleaned=$targetExe)"
+if (Test-Path $startMenuShortcut) { throw "Start Menu shortcut remained after MSI uninstall: $startMenuShortcut" }
+Write-Host "MSI_UNINSTALL=PASS (exit=0, cleaned=$targetExe, shortcuts_removed=true)"
 
 $dbHashAfter = if (Test-Path $dbPath) { (Get-FileHash $dbPath -Algorithm SHA256).Hash } else { "ABSENT" }
 Write-Host "USER_DB_AFTER=$dbHashAfter"
