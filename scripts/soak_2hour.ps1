@@ -43,12 +43,15 @@ public class FfSoakWin {
   public static void Close(IntPtr h) { PostMessageW(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }'
 
+$appLogDir = "$env:LOCALAPPDATA\FFLauncher\logs"
+$werArchiveDir = "$env:LOCALAPPDATA\Microsoft\Windows\WER\ReportArchive"
+
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $csvPath = Join-Path $OutDir "soak-$stamp.csv"
 $logPath = Join-Path $OutDir "soak-$stamp.log"
 
-"timestamp,elapsed_sec,cycle,desktop_open_ms,desktop_ws_mb,host_free_ram_mb,disk_d_free_mb,db_sha256,stray_procs,status,notes" | Set-Content $csvPath -Encoding UTF8
+"cycle_start,cycle_end,elapsed_sec,cycle,desktop_open_ms,desktop_cpu_sec,desktop_ws_mb,host_cpu_pct,host_free_ram_mb,host_proc_count,disk_d_free_mb,db_sha256,qemu_status,crash_count,app_log_status,status,notes" | Set-Content $csvPath -Encoding UTF8
 
 function Write-SoakLog([string]$msg) {
     $line = "$(Get-Date -Format 'o')  $msg"
@@ -56,14 +59,17 @@ function Write-SoakLog([string]$msg) {
     Write-Host $line
 }
 
+$soakStart = Get-Date
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 $targetSeconds = $DurationMinutes * 60
 $cycle = 0
-Write-SoakLog "SOAK_BEGIN target_minutes=$DurationMinutes max_cycles=$MaxCycles csv=$csvPath"
+Write-SoakLog "SOAK_BEGIN start=$($soakStart.ToString('o')) target_minutes=$DurationMinutes max_cycles=$MaxCycles csv=$csvPath"
 
 while ($swTotal.Elapsed.TotalSeconds -lt $targetSeconds) {
     if ($MaxCycles -gt 0 -and $cycle -ge $MaxCycles) { break }
     $cycle++
+    $cycleStart = Get-Date
+    $crashCount = 0
 
     # 1. Desktop start/settle/WM_CLOSE cycle
     $swOpen = [System.Diagnostics.Stopwatch]::StartNew()
@@ -75,19 +81,22 @@ while ($swTotal.Elapsed.TotalSeconds -lt $targetSeconds) {
         $hwnd = [FfSoakWin]::FindVisible([uint32]$p.Id, "FF Launcher")
     }
     if ($hwnd -eq [IntPtr]::Zero) {
+        $crashCount++
         if (-not $p.HasExited) { $p.Kill() }
-        Write-SoakLog "SOAK_FAIL cycle=$cycle desktop failed to open window"
+        Write-SoakLog "SOAK_FAIL cycle=$cycle desktop failed to open window crash_count=$crashCount"
         exit 1
     }
     $openMs = [Math]::Round($swOpen.Elapsed.TotalMilliseconds, 1)
     Start-Sleep -Seconds 2
     $p.Refresh()
     $wsMb = [Math]::Round($p.WorkingSet64 / 1MB, 2)
+    $desktopCpuSec = [Math]::Round($p.TotalProcessorTime.TotalSeconds, 2)
     [FfSoakWin]::Close($hwnd)
     $closed = $p.WaitForExit(8000)
     if (-not $closed -or $p.ExitCode -ne 0) {
+        $crashCount++
         if (-not $p.HasExited) { $p.Kill() }
-        Write-SoakLog "SOAK_FAIL cycle=$cycle desktop failed graceful exit (closed=$closed)"
+        Write-SoakLog "SOAK_FAIL cycle=$cycle desktop failed graceful exit (closed=$closed, exit=$($p.ExitCode))"
         exit 1
     }
 
@@ -134,20 +143,37 @@ while ($swTotal.Elapsed.TotalSeconds -lt $targetSeconds) {
         Start-Sleep -Milliseconds 500
     }
     $os = Get-CimInstance Win32_OperatingSystem
+    $cpuAvg = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+    $hostCpuPct = if ($null -ne $cpuAvg) { [Math]::Round($cpuAvg, 1) } else { -1 }
     $ramFreeMb = [Math]::Round($os.FreePhysicalMemory / 1024, 1)
+    $procCount = @(Get-Process -ErrorAction SilentlyContinue).Count
     $diskFreeMb = [Math]::Round((Get-PSDrive D).Free / 1MB, 1)
     $dbSha = if (Test-Path $dbPath) { (Get-FileHash $dbPath -Algorithm SHA256).Hash } else { "ABSENT" }
-    $strayLabel = if ($stray) { ($stray | Select-Object -ExpandProperty Name) -join ";" } else { "NONE" }
+    $qemuStatus = if ($stray) { "STRAY:" + (($stray | Select-Object -ExpandProperty Name) -join ";") } else { "CLEAN_EXIT" }
 
-    $row = "$(Get-Date -Format 'o'),$([Math]::Round($swTotal.Elapsed.TotalSeconds,1)),$cycle,$openMs,$wsMb,$ramFreeMb,$diskFreeMb,$dbSha,$strayLabel,PASS,$notes"
+    if (Test-Path $werArchiveDir) {
+        $recentWer = @(Get-ChildItem $werArchiveDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $cycleStart -and $_.Name -match "ff-launcher-desktop|qemu|emulator" })
+        $crashCount += $recentWer.Count
+    }
+    $appLogStatus = "ABSENT"
+    if (Test-Path $appLogDir) {
+        $logFiles = @(Get-ChildItem $appLogDir -File -ErrorAction SilentlyContinue)
+        $logBytes = ($logFiles | Measure-Object -Property Length -Sum).Sum
+        $appLogStatus = "files=$($logFiles.Count);bytes=$([int64]$logBytes)"
+    }
+    $cycleEnd = Get-Date
+    $rowStatus = if ($qemuStatus -ne "CLEAN_EXIT" -or $crashCount -gt 0) { "FAIL" } else { "PASS" }
+
+    $row = "$($cycleStart.ToString('o')),$($cycleEnd.ToString('o')),$([Math]::Round($swTotal.Elapsed.TotalSeconds,1)),$cycle,$openMs,$desktopCpuSec,$wsMb,$hostCpuPct,$ramFreeMb,$procCount,$diskFreeMb,$dbSha,$qemuStatus,$crashCount,$appLogStatus,$rowStatus,$notes"
     $row | Add-Content $csvPath -Encoding UTF8
-    Write-SoakLog "CYCLE_$cycle elapsed=$([Math]::Round($swTotal.Elapsed.TotalSeconds,1))s ws=${wsMb}MB ramFree=${ramFreeMb}MB stray=$strayLabel [$notes]"
+    Write-SoakLog "CYCLE_$cycle elapsed=$([Math]::Round($swTotal.Elapsed.TotalSeconds,1))s cpu=${hostCpuPct}% ws=${wsMb}MB procs=$procCount ramFree=${ramFreeMb}MB qemu=$qemuStatus crashes=$crashCount logs=$appLogStatus [$notes]"
 
-    if ($strayLabel -ne "NONE") {
-        Write-SoakLog "SOAK_FAIL cycle=$cycle stray processes remained: $strayLabel"
+    if ($rowStatus -ne "PASS") {
+        Write-SoakLog "SOAK_FAIL cycle=$cycle qemu=$qemuStatus crashes=$crashCount"
         exit 1
     }
 }
 
+$soakEnd = Get-Date
 $swTotal.Stop()
-Write-SoakLog "SOAK_COMPLETE cycles=$cycle elapsed_sec=$([Math]::Round($swTotal.Elapsed.TotalSeconds,2)) csv=$csvPath"
+Write-SoakLog "SOAK_COMPLETE start=$($soakStart.ToString('o')) end=$($soakEnd.ToString('o')) cycles=$cycle elapsed_sec=$([Math]::Round($swTotal.Elapsed.TotalSeconds,2)) csv=$csvPath"

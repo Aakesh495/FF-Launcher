@@ -83,7 +83,14 @@ Write-Host "MSI_UNINSTALL=PASS (exit=0, cleaned=$targetExe, shortcuts_removed=tr
 
 $dbHashAfter = if (Test-Path $dbPath) { (Get-FileHash $dbPath -Algorithm SHA256).Hash } else { "ABSENT" }
 Write-Host "USER_DB_AFTER=$dbHashAfter"
-if ($dbHashBefore -ne "ABSENT" -and $dbHashBefore -ne $dbHashAfter) {
+if ($dbHashBefore -eq "ABSENT") {
+    if ($dbHashAfter -eq "ABSENT") {
+        throw "Database initialization failed: $dbPath was not created on clean install/launch"
+    }
+    Write-Host "DB_INITIALIZED=True (created cleanly on first launch)"
+} elseif ($dbHashBefore -ne $dbHashAfter) {
     Write-Warning "User SQLite DB hash changed during launch/uninstall check!"
+} else {
+    Write-Host "DB_PRESERVED=True"
 }
 Write-Host "PERMACHINE_MSI_ALL_CHECKS=PASS"
