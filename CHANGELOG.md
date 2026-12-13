@@ -2,7 +2,14 @@
 
 All notable changes to **FF Launcher** are documented in this file based on verified Git commits and phase completion gates.
 
-## [0.1.0-rc] — Phase 09 Release Candidate (2026-12-12)
+## [0.1.0-rc] — Phase 09 Release Candidate (2026-12-12, updated 2026-12-13)
+
+### Added & Hardened (Operator Sign-Off Readiness, 2026-12-13)
+- Added [docs/FINAL-OPERATOR-SIGNOFF.md](./docs/FINAL-OPERATOR-SIGNOFF.md) with pre-test safety checks, 9-view Narrator/NVDA & 200% DPI checklists, elevated PerMachine MSI procedure, unattended 120-minute soak instructions, failure diagnosis, retest steps, and evidence result template.
+- Added [scripts/audit_uia_views.ps1](./scripts/audit_uia_views.ps1) (verified `18` UIA sweeps across all 9 views at default `1280x800` + `1024x680` with `0` unnamed or clipped controls).
+- Added [scripts/verify_msi_permachine.ps1](./scripts/verify_msi_permachine.ps1) (`-CheckOnly` preflight verified; checks MSI SHA-256, PerMachine `Program Files` install, Start Menu/Desktop shortcuts, launch, DB init/preservation, `/fa` repair, and `/x` uninstall cleanup).
+- Added [scripts/soak_2hour.ps1](./scripts/soak_2hour.ps1) (repeatable 120-minute CSV/log soak runner tracking start/end timestamps, host CPU %, desktop CPU/WS, process count, QEMU cleanup status, WER/exit crashes, app log status, disk free space, and SQLite DB hash preservation; 1-cycle live WHPX dry run passed cleanly).
+- Added [scripts/sign_release.ps1](./scripts/sign_release.ps1) (`-CheckOnly` verified `NotSigned`; enforces self-signed rejection on store & `.pfx` certificates, SHA-256 + RFC-3161 signing, `/pa /all` verify, and `SHA256SUMS.txt` update).
 
 ### Changed & Polished
 - Reconciled root [Cargo.toml](./Cargo.toml) and all 12 crate manifests from provisional `MIT OR Apache-2.0` to `license-file = "LICENSE"` matching the confirmed **Source-Available / All Rights Reserved** [LICENSE](./LICENSE).

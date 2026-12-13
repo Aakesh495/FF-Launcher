@@ -55,9 +55,14 @@ Start **Windows Narrator** (`Win + Ctrl + Enter`) or **NVDA** (optionally enable
 | 8 | **Save-Status Announcements (`Performance`, `Settings`, `Account`)** | On `Performance`, `Settings`, and `Account`, trigger Save (`Save Custom Profile`, `Save Settings`, `Save Guest Name`). | Confirmation/validation feedback announces automatically via `aria-live="polite"` or `role="alert"`. | `PASSED / FAILED` |
 | 9 | **Mobile Drawer & `Escape` Focus Restoration** | Narrow viewport (`< 768 CSS px`, e.g., at `200%` DPI `1024x680`), activate `"Open navigation"`, verify `"Close navigation menu"` focus, then press `Escape`. | Drawer closes cleanly on `Escape` and focus returns directly to `"Open navigation"`. | `PASSED / FAILED` |
 
+- **Required Permissions:** Standard non-elevated Windows user account (`ff-launcher-desktop.exe` reads local SQLite cleanly without Administrator elevation).
+- **Failure Diagnosis & Retest:** If Narrator/NVDA skips a button, announces raw symbol names, or `Escape` fails to restore focus to `"Open navigation"`, capture the exact view name, control text, and screenshot/Speech Viewer line, open the corresponding view under `apps/desktop/src/`, re-run `scripts/audit_uia_views.ps1`, rebuild desktop binary only if UI source changed, and re-walk only the fixed screen + Skip link.
+
 ---
 
 ## 3. 200% Windows Display Scaling Checklist
+
+- **Required Permissions:** Standard Windows user account (Display scaling applies per desktop session without Administrator rights).
 
 Before testing: Open **Windows Settings -> System -> Display -> Scale** and set scaling manually to **`200%`** (recommended on a `1920x1080`+ monitor). Save screenshots (`Win + Shift + S`) into **`D:\Aakesh\Backups\dpi-200-evidence\`**.
 
@@ -77,11 +82,13 @@ Test every view at **both** `1280x800` physical (`640x400 CSS px`) and constrain
 
 *(Also verify mobile drawer modal open/close at `1024x680 @ 200%` since `512 CSS px < 768 CSS px` renders the mobile drawer instead of the docked sidebar.)*
 
+- **Failure Diagnosis & Retest:** If text overlaps, buttons clip past the card edge, or a horizontal scrollbar appears inside `<main>`, save the failing screenshot to `D:\Aakesh\Backups\dpi-200-evidence\`, note CSS breakpoint (`640px` vs `512px`), inspect responsive grid/flex-wrap rules on that view, and retest at `200%` DPI after fixing.
+
 ---
 
 ## 4. Elevated PerMachine MSI Verification Instructions
 
-> **Safety Rule:** Run in an **Administrator PowerShell** prompt (recommended inside a clean disposable Windows 11 x64 test VM; if tested on your host PC, do not delete `%LOCALAPPDATA%\FFLauncher\data\ff_launcher.sqlite`).
+> **Required Permissions:** **Administrator UAC elevation required** (`InstallScope="perMachine"` writes to `C:\Program Files\FF Launcher\` and All-Users Start Menu). Run in an **Administrator PowerShell** prompt (recommended inside a clean disposable Windows 11 x64 test VM; if tested on your host PC, do not delete `%LOCALAPPDATA%\FFLauncher\data\ff_launcher.sqlite`).
 
 ### Pre-Check (Standard PowerShell, Non-Elevated)
 ```powershell
@@ -97,22 +104,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\script
 1. Verifies exact MSI SHA-256 (`30fbaa6a...`) and Administrator elevation (`IS_ADMINISTRATOR=True`).
 2. Captures baseline SHA-256 of `%LOCALAPPDATA%\FFLauncher\data\ff_launcher.sqlite`.
 3. Runs fresh silent PerMachine install (`msiexec.exe /i ... /qn /l*v msi_install.log`) -> checks `C:\Program Files\FF Launcher\ff-launcher-desktop.exe`, All-Users Start Menu shortcut (`%ProgramData%\Microsoft\Windows\Start Menu\Programs\FF Launcher\FF Launcher.lnk`), and Desktop shortcut (`%PUBLIC%\Desktop\FF Launcher.lnk` / `%USERPROFILE%\Desktop\FF Launcher.lnk`).
-4. Launches `C:\Program Files\FF Launcher\ff-launcher-desktop.exe`, waits 4 seconds to confirm live window/process startup & clean DB compatibility, then terminates cleanly before repair.
+4. Launches `C:\Program Files\FF Launcher\ff-launcher-desktop.exe`, waits 4 seconds to confirm live window/process startup & database initialization/compatibility, then closes cleanly before repair.
 5. Runs MSI reinstall/repair (`msiexec.exe /fa ... /qn /l*v msi_reinstall_repair.log`).
 6. Runs MSI uninstall (`msiexec.exe /x ... /qn /l*v msi_uninstall.log`) -> verifies `C:\Program Files\FF Launcher\ff-launcher-desktop.exe` and Start Menu shortcut are removed cleanly.
-7. Confirms post-uninstall `%LOCALAPPDATA%\FFLauncher\data\ff_launcher.sqlite` SHA-256 matches `USER_DB_BEFORE`.
+7. Checks post-uninstall database status (`DB_INITIALIZED=True` on clean VM first run, or `DB_PRESERVED=True` when pre-existing DB SHA-256 matches `USER_DB_BEFORE`).
 
 **Additional Manual Checks During Elevated Testing:**
 - Visually double-click the installed **Start Menu** and **Desktop** shortcuts before uninstalling to verify normal interactive launch (`WebView2` runtime check succeeds cleanly).
-- *Note on Major Upgrade Testing:* `FF Launcher_0.1.0_x64_en-US.msi` has `UpgradeCode="e6ca68d5-24bb-58c8-97ef-dd70f049a9f6"` and `<MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />`. Testing an actual version-to-version **Upgrade** (e.g., `0.1.0 -> 0.2.0`) requires a higher-version MSI build; mark same-release upgrade as `NOT TESTED` unless a prior-version baseline MSI is installed first.
+- *Note on Major Upgrade Testing:* `FF Launcher_0.1.0_x64_en-US.msi` has `UpgradeCode="e6ca68d5-24bb-58c8-97ef-dd70f049a9f6"` and `<MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />`. Testing an actual version-to-version **Upgrade** (e.g., `0.1.0 -> 0.2.0`) requires installing a prior-version baseline first or testing against a higher-version MSI build; keep same-release upgrade marked `PENDING` / `NOT TESTED` unless two versions are compared.
+- **Failure Diagnosis & Retest:** If exit code is `2`, PowerShell was not elevated. If `msiexec` returns `1603`/`1618`, inspect `msi_install.log` or `msi_uninstall.log` under `D:\Aakesh\Backups\msi-verification-logs\` (search `Return value 3`) and confirm no `ff-launcher-desktop.exe` / `msedgewebview2.exe` process holds locks in `Program Files\FF Launcher\`, stop any stray process, run `msiexec /x` if partially installed, and re-run `verify_msi_permachine.ps1`.
 
 ---
 
 ## 5. Full 120-Minute Soak Test Instructions
 
-**Preconditions:**
+**Required Permissions & Preconditions:**
+- Standard Windows user with **WHPX** enabled (`WHvGetCapability(HypervisorPresent) = 1`) and external Android 14 `x86_64` runtime provisioned.
 - Confirm no competing emulator/launcher holds port `5554` (`PORT_5554_LISTENERS=0`, `ACTIVE_PROCS=0`).
-- Connect host PC to AC power and temporarily disable unattended Windows sleep so the 120-minute run completes continuously.
+- Connect host PC to AC power and disable unattended Windows sleep so the 120-minute run completes continuously.
 
 **Operator Command:**
 ```powershell
@@ -121,12 +130,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\script
 
 **How to share results for final analysis after completion:**
 1. Locate the newest `.csv` and `.log` pair in `D:\Aakesh\Backups\soak-logs\` (`soak-YYYYMMDD-HHMMSS.csv` and `soak-YYYYMMDD-HHMMSS.log`).
-2. Share the `.log` tail + full `.csv` (or upload/paste the file paths and contents) so we can analyze:
-   - Total elapsed duration (`>= 7200` seconds) and total cycle count
-   - `desktop_open_ms` and `desktop_ws_mb` min/max/trend for memory leaks
-   - `host_free_ram_mb` and `disk_d_free_mb` stability
+2. Share the `.log` tail + full `.csv` so we can analyze:
+   - Total elapsed duration (`>= 7200` seconds), `cycle_start` / `cycle_end`, and total cycle count
+   - `host_cpu_pct`, `desktop_cpu_sec`, `desktop_open_ms`, and `desktop_ws_mb` trend for memory/CPU leaks
+   - `host_free_ram_mb`, `host_proc_count`, and `disk_d_free_mb` stability
    - Consistent `db_sha256` (`1FE8F611...`) across every cycle
-   - `stray_procs=NONE` on every cycle (confirming zero leaked QEMU/emulator processes)
+   - `qemu_status=CLEAN_EXIT`, `crash_count=0`, and `app_log_status` on every cycle
+
+- **Failure Diagnosis & Retest:** If a cycle logs `SOAK_FAIL` (window open failure, non-zero exit, crate test failure, `phase07_performance_e2e` failure, `qemu_status=STRAY:...`, or `crash_count > 0`), stop all stray `emulator*` / `qemu-system-x86_64*` / `ff-launcher-desktop` processes, inspect the failed step output in `soak-*.log` and `%LOCALAPPDATA%\FFLauncher\logs\`, fix the underlying cause, verify with `-DurationMinutes 2 -MaxCycles 1`, and restart the full `-DurationMinutes 120` run.
 
 ---
 
@@ -137,17 +148,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\script
 - **Elevated MSI:**
   - `MSI_INSTALL=PASS (exit=0, exe=C:\Program Files\FF Launcher\ff-launcher-desktop.exe, start_menu=True, desktop_shortcut=True)`
   - `MSI_LAUNCH=PASS` | `MSI_REINSTALL=PASS (exit=0)` | `MSI_UNINSTALL=PASS (exit=0, ..., shortcuts_removed=true)`
-  - Matching `USER_DB_BEFORE` / `USER_DB_AFTER`, ending with **`PERMACHINE_MSI_ALL_CHECKS=PASS`** (`exit 0`).
+  - `DB_PRESERVED=True` (or `DB_INITIALIZED=True` on clean VM), ending with **`PERMACHINE_MSI_ALL_CHECKS=PASS`** (`exit 0`).
 - **120-Minute Soak:**
-  - Every row in `soak-*.csv` records `status=PASS`, `stray_procs=NONE`, identical `db_sha256`, stable `desktop_ws_mb` (~`37–55 MB`), and final log line **`SOAK_COMPLETE cycles=<N> elapsed_sec=<>=7200> csv=...`** (`exit 0`).
+  - Every row in `soak-*.csv` records `status=PASS`, `qemu_status=CLEAN_EXIT`, `crash_count=0`, identical `db_sha256`, bounded `desktop_ws_mb` (~`29–55 MB`), and final log line **`SOAK_COMPLETE start=... end=... cycles=<N> elapsed_sec=<>=7200> csv=...`** (`exit 0`).
 
 ---
 
 ## 7. Failure Indicators
 
 - **Accessibility / 200% DPI Failure:** Any unlabeled control (`"button"` with no text), focus trapped inside or behind drawer, `Escape` failing to restore focus to `"Open navigation"`, overlapping cards, truncated buttons, or horizontal scrollbar appearing inside `<main>`.
-- **MSI Verification Failure:** Script exits with code `2` (shell not elevated), non-zero `msiexec` exit code (`1603`, `1618`, `1619`), missing installed binary or Start Menu/Desktop shortcut, app crash during 4s launch check, leftover binary/shortcuts after `/x`, or unexpected SQLite DB deletion/corruption.
-- **Soak Failure:** Any `SOAK_FAIL` line (`desktop failed to open window`, `desktop failed graceful exit`, `crate tests failed`, `phase07_performance_e2e failed`, or `stray processes remained` after 30s teardown poll), monotonic steady rise in `desktop_ws_mb` across cycles, or non-zero script exit code.
+- **MSI Verification Failure:** Script exits with code `2` (shell not elevated), non-zero `msiexec` exit code (`1603`, `1618`, `1619`), missing installed binary or Start Menu/Desktop shortcut, app crash during 4s launch check, leftover binary/shortcuts after `/x`, `Database initialization failed`, or unexpected SQLite DB hash drift.
+- **Soak Failure:** Any `SOAK_FAIL` line (`desktop failed to open window`, `desktop failed graceful exit`, `crate tests failed`, `phase07_performance_e2e failed`, `qemu=STRAY:...`, or `crashes > 0`), monotonic steady rise in `desktop_ws_mb` across cycles, or non-zero script exit code.
 
 ---
 
@@ -167,14 +178,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Aakesh\H-Launcher\script
 
 Fill in the `Status`, `Evidence / Log File`, and `Notes` columns after running each manual check, then share back for final verification and status updates.
 
-*Allowed statuses:* `PASSED`, `FAILED`, `NOT TESTED`, `BLOCKED`
+*Allowed statuses:* `PASS`, `FAIL`, `PENDING`, `BLOCKED`, `DOCUMENTED LIMITATION`
 
 | Gate / Check | Status | Evidence / Log File | Operator Notes |
 |---|---|---|---|
-| **1. Windows Narrator / NVDA Traversal (All 9 Views)** | `NOT TESTED` | *Narrator/NVDA notes or Speech Viewer excerpt* | |
-| **2. 200% Windows Display Scaling (`1280x800` & `1024x680`)** | `NOT TESTED` | `D:\Aakesh\Backups\dpi-200-evidence\*.png` | |
-| **3a. Elevated PerMachine MSI (`install / launch / repair / uninstall`)** | `NOT TESTED` | `D:\Aakesh\Backups\msi-verification-logs\` | |
-| **3b. MSI Upgrade Over Existing Prior Version** | `NOT TESTED` | *N/A unless installing over older release* | |
-| **4. Continuous 120-Minute Soak Test (`soak_2hour.ps1`)** | `NOT TESTED` | `D:\Aakesh\Backups\soak-logs\soak-*.csv` & `.log` | |
+| **1. Windows Narrator / NVDA Traversal (All 9 Views)** | `PENDING` | *Narrator/NVDA notes or Speech Viewer excerpt* | |
+| **2. 200% Windows Display Scaling (`1280x800` & `1024x680`)** | `PENDING` | `D:\Aakesh\Backups\dpi-200-evidence\*.png` | |
+| **3a. Elevated PerMachine MSI (`install / launch / repair / uninstall`)** | `PENDING` | `D:\Aakesh\Backups\msi-verification-logs\` | |
+| **3b. MSI Upgrade Over Existing Prior Version** | `PENDING` | *Requires prior-version baseline MSI* | |
+| **4. Continuous 120-Minute Soak Test (`soak_2hour.ps1`)** | `PENDING` | `D:\Aakesh\Backups\soak-logs\soak-*.csv` & `.log` | |
 | **5. Production Authenticode Signing (`OV/EV + signtool.exe`)** | `BLOCKED` | *Blocked: no CA OV/EV cert or `signtool.exe` installed (`NotSigned`)* | Requires CA OV/EV certificate & Windows SDK Signing Tools |
-| **6. Free Fire / Free Fire MAX & Google Play Integration** | `BLOCKED` | *Blocked: ARM64-only app vs pure `x86_64` AOSP 14 (`ro.dalvik.vm.native.bridge=0`), zero GMS* | Requires authorized ARM64 translation & licensed GMS |
+| **6. Free Fire / Free Fire MAX & Google Play Integration** | `DOCUMENTED LIMITATION` | *Blocked / Documented Limitation: ARM64-only app vs pure `x86_64` AOSP 14 (`ro.dalvik.vm.native.bridge=0`), zero GMS* | Requires authorized ARM64 translation & licensed GMS |

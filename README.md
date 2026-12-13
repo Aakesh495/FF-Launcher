@@ -2,7 +2,7 @@
 
 A Windows 11 x64 Android gaming launcher built from scratch with **Tauri 2**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **Rust**, **SQLite**, and a hardware-accelerated **Android AOSP + QEMU + WHPX** runtime.
 
-> **Current Status:** Phase 09 Release Candidate (`v0.1.0-rc`, pre-release — Phases 00–09 core QA verified; manual Narrator/200%-DPI/elevated-MSI/multi-hour-soak/code-signing pending per [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md)).
+> **Current Status:** Phase 09 **RELEASE CANDIDATE** (`v0.1.0-rc`, pre-release — automated QA & 7 live WHPX/HTTPS integration suites `PASS`; manual Narrator/NVDA, 200%-DPI, elevated PerMachine MSI, and 120-minute soak checks remain `PENDING`, while Authenticode signing is `BLOCKED` and Free Fire compatibility is a `DOCUMENTED LIMITATION` per [PHASE-09-PENDING-CHECKS.md](./PHASE-09-PENDING-CHECKS.md) and [docs/FINAL-OPERATOR-SIGNOFF.md](./docs/FINAL-OPERATOR-SIGNOFF.md)).
 > See [PROJECT_STATUS.md](./PROJECT_STATUS.md), [CHANGELOG.md](./CHANGELOG.md), and [PHASE-09-FINAL-REPORT.md](./PHASE-09-FINAL-REPORT.md).
 > **Licensing:** **Source-Available / All Rights Reserved** (see [LICENSE](./LICENSE)). No open-source license or reuse grant is provided. All Rust workspace manifests (`Cargo.toml` and `crates/*/Cargo.toml`) reference root `LICENSE` via `license-file`, alongside third-party attributions in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
 
